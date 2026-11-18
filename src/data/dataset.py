@@ -1,4 +1,6 @@
+from dataclasses import dataclass
 from pathlib import Path
+from typing import List
 import numpy as np
 
 from src.data.download_uci_har import ensure_uci_har_downloaded
@@ -28,10 +30,25 @@ ALL_9_CHANNELS = CORE_6_CHANNELS + [
 ]
 
 
+@dataclass
 class HARDataSplits:
-    def __init__(self, **kwargs):
-        for k, v in kwargs.items():
-            setattr(self, k, v)
+    """Holds train, validation, and test splits along with metadata."""
+    X_train_full: np.ndarray
+    y_train_full: np.ndarray
+    subj_train_full: np.ndarray
+    X_fit: np.ndarray
+    y_fit: np.ndarray
+    subj_fit: np.ndarray
+    X_val: np.ndarray
+    y_val: np.ndarray
+    subj_val: np.ndarray
+    X_test: np.ndarray
+    y_test: np.ndarray
+    subj_test: np.ndarray
+    channel_names: List[str]
+    activity_names: List[str]
+    scaler_mean: np.ndarray
+    scaler_std: np.ndarray
 
 
 def _load_split_raw(dataset_dir, split, channels):
@@ -43,6 +60,7 @@ def _load_split_raw(dataset_dir, split, channels):
         channel_arrays.append(arr)
 
     X = np.stack(channel_arrays, axis=-1)
+    # Convert 1-indexed UCI HAR labels to 0-indexed integers
     y = np.loadtxt(Path(dataset_dir) / split / f"y_{split}.txt", dtype=np.int64) - 1
     subj = np.loadtxt(Path(dataset_dir) / split / f"subject_{split}.txt", dtype=np.int64)
     return X, y, subj
@@ -54,6 +72,7 @@ def build_har_splits(
     val_participant_count=5,
     split_seed=42,
 ):
+    """Load raw UCI HAR data and create subject-independent train/val/test splits."""
     dataset_dir = ensure_uci_har_downloaded(raw_dir)
     channels = ALL_9_CHANNELS if include_total_acc else CORE_6_CHANNELS
 
@@ -62,8 +81,9 @@ def build_har_splits(
 
     train_subjects = np.unique(subj_train_full)
     test_subjects = np.unique(subj_test)
-    assert len(np.intersect1d(train_subjects, test_subjects)) == 0
+    assert len(np.intersect1d(train_subjects, test_subjects)) == 0, "Subject leakage between train and test"
 
+    # Reserve held-out subjects from training set for hyperparameter validation
     rng = np.random.default_rng(split_seed)
     shuffled_train_subj = rng.permutation(train_subjects)
     val_subjects = np.sort(shuffled_train_subj[:val_participant_count])
@@ -71,12 +91,14 @@ def build_har_splits(
     val_mask = np.isin(subj_train_full, val_subjects)
     fit_mask = ~val_mask
 
+    # Standardize fit and validation splits using fit statistics
     fit_mean = X_train_raw[fit_mask].mean(axis=(0, 1), keepdims=True)
     fit_std = X_train_raw[fit_mask].std(axis=(0, 1), keepdims=True) + 1e-8
 
     X_fit = (X_train_raw[fit_mask] - fit_mean) / fit_std
     X_val = (X_train_raw[val_mask] - fit_mean) / fit_std
 
+    # Standardize full train and test sets using full training statistics
     train_mean = X_train_raw.mean(axis=(0, 1), keepdims=True)
     train_std = X_train_raw.std(axis=(0, 1), keepdims=True) + 1e-8
 

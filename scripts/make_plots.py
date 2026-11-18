@@ -16,7 +16,7 @@ from src.evaluation.plots import (
     plot_neural_dynamics_demo,
     plot_paired_seed_and_per_class,
 )
-from src.spiking.lif_reservoir import SpikingLIFReservoir, encode_sensory_inputs
+from src.spiking.lif_reservoir import SpikingLIFReservoir
 
 
 def main():
@@ -30,11 +30,13 @@ def main():
     fig_dir = ROOT / "results" / "figures"
     fig_dir.mkdir(parents=True, exist_ok=True)
 
+    # 1. Main comparison figures
     f1 = plot_intermittent_robustness(results, fig_dir)
     f2 = plot_paired_seed_and_per_class(results, fig_dir)
     f3 = plot_channel_loss(results, fig_dir)
     f4 = plot_activity_cost_tradeoff(results, fig_dir)
 
+    # 2. Single-sample neural dynamics walkthrough (Walking subject under 30% gap)
     splits = build_har_splits(
         raw_dir=ROOT / cfg["data"]["raw_dir"],
         include_total_acc=cfg["data"]["include_total_acc"],
@@ -65,33 +67,13 @@ def main():
         seed=0,
     )
 
-    B_in = encode_sensory_inputs(x_corrupt[None, :, :])
-    T = 128
-    N = res_het.n_neurons
-    I_ff = np.einsum("btc,cn->btn", B_in, res_het.W_in) + res_het.bias
-    v = np.zeros((1, N), dtype=np.float32)
-    r = np.zeros((1, N), dtype=np.float32)
-    spikes = np.zeros((T, N), dtype=np.float32)
-    traces = np.zeros((T, N), dtype=np.float32)
-    alpha = res_het.alpha[None, :]
-    one_minus_alpha = 1.0 - alpha
-    v_gain = np.power(one_minus_alpha, 0.65).astype(np.float32) * 1.45
-
-    for t in range(T):
-        I_rec = r @ res_het.W_rec
-        drive = I_ff[:, t, :] + I_rec
-        v = alpha * v + v_gain * drive
-        fired = (v >= res_het.v_th).astype(np.float32)
-        spikes[t, :] = fired[0]
-        v = np.maximum(0.0, v - fired * res_het.v_th)
-        r = alpha * r + one_minus_alpha * fired
-        traces[t, :] = r[0]
+    res_out = res_het.run(x_corrupt[None, :, :], return_traces=True)
 
     demo_data = {
         "x_corrupt": x_corrupt,
         "gap_bounds": (gap_start, gap_end),
-        "spikes_het": spikes,
-        "traces_het": traces,
+        "spikes_het": res_out.spike_raster[0],
+        "traces_het": res_out.synaptic_traces[0],
         "tau_m": res_het.tau_m,
         "tau_triplet_ms": het_tau,
         "activity_label": "Walking",

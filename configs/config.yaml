@@ -22,8 +22,6 @@ reservoir:
   spectral_radius: 0.90
   input_scale: 0.65
   v_th: 1.0
-  v_reset: 0.0
-  refractory_steps: 0
   bias_current: 0.15
   n_temporal_bins: 4
 

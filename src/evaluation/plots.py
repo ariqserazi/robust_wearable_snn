@@ -2,6 +2,7 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 
+# Consistent palette and styling across figures
 COLORS = {
     "Heterogeneous LIF": "#1B5E20",
     "Homogeneous LIF": "#D95F02",
@@ -23,8 +24,21 @@ LINESTYLES = {
     "Feature Classifier": "--",
 }
 
+CHANNEL_DISPLAY_NAMES = {
+    "body_acc_x": r"Body Acc$_x$",
+    "body_acc_y": r"Body Acc$_y$",
+    "body_acc_z": r"Body Acc$_z$",
+    "body_gyro_x": r"Body Gyro$_x$",
+    "body_gyro_y": r"Body Gyro$_y$",
+    "body_gyro_z": r"Body Gyro$_z$",
+    "total_acc_x": r"Total Acc$_x$",
+    "total_acc_y": r"Total Acc$_y$",
+    "total_acc_z": r"Total Acc$_z$",
+}
+
 
 def setup_plot_style():
+    """Apply consistent publication-ready matplotlib styling."""
     plt.rcParams.update(
         {
             "font.family": "sans-serif",
@@ -43,13 +57,14 @@ def setup_plot_style():
 
 
 def plot_intermittent_robustness(results, out_dir):
+    """Plot Macro-F1 and relative accuracy drop under varying intermittent gap lengths."""
     setup_plot_style()
     fracs = [float(f) for f in results["intermittent_fractions"]]
     pcts = [int(round(f * 100)) for f in fracs]
 
-    fig, axes = plt.subplots(1, 2, figsize=(11.5, 4.4))
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.5, 4.4))
 
-    ax = axes[0]
+    # Left: absolute Macro-F1 curves
     for model_name, m_data in results["models"].items():
         seeds_list = m_data["seeds"]
         f1_mat = np.array(
@@ -58,7 +73,7 @@ def plot_intermittent_robustness(results, out_dir):
         mean_f1 = f1_mat.mean(axis=0)
         std_f1 = f1_mat.std(axis=0)
 
-        ax.plot(
+        ax1.plot(
             pcts,
             mean_f1,
             label=model_name,
@@ -67,18 +82,16 @@ def plot_intermittent_robustness(results, out_dir):
             linestyle=LINESTYLES[model_name],
             linewidth=2.2,
         )
-        ax.fill_between(
-            pcts, mean_f1 - std_f1, mean_f1 + std_f1, color=COLORS[model_name], alpha=0.15
-        )
+        ax1.fill_between(pcts, mean_f1 - std_f1, mean_f1 + std_f1, color=COLORS[model_name], alpha=0.15)
 
-    ax.set_title("Macro-F1 vs Missing Sensor Data")
-    ax.set_xlabel("Missing Readings per Window (%)")
-    ax.set_ylabel("Macro-F1 (%)")
-    ax.set_xticks(pcts)
-    ax.grid(True, linestyle=":", alpha=0.5)
-    ax.legend(loc="lower left", frameon=True)
+    ax1.set_title("Macro-F1 vs Missing Sensor Data")
+    ax1.set_xlabel("Missing Readings per Window (%)")
+    ax1.set_ylabel("Macro-F1 (%)")
+    ax1.set_xticks(pcts)
+    ax1.grid(True, linestyle=":", alpha=0.5)
+    ax1.legend(loc="lower left", frameon=True)
 
-    ax2 = axes[1]
+    # Right: relative accuracy degradation from clean baseline
     for model_name, m_data in results["models"].items():
         seeds_list = m_data["seeds"]
         acc_mat = np.array(
@@ -97,9 +110,7 @@ def plot_intermittent_robustness(results, out_dir):
             linestyle=LINESTYLES[model_name],
             linewidth=2.2,
         )
-        ax2.fill_between(
-            pcts, mean_drop - std_drop, mean_drop + std_drop, color=COLORS[model_name], alpha=0.15
-        )
+        ax2.fill_between(pcts, mean_drop - std_drop, mean_drop + std_drop, color=COLORS[model_name], alpha=0.15)
 
     ax2.axhline(0.0, color="gray", linestyle=":", linewidth=1.0)
     ax2.set_title("Accuracy Drop vs Clean Score")
@@ -115,6 +126,7 @@ def plot_intermittent_robustness(results, out_dir):
 
 
 def plot_paired_seed_and_per_class(results, out_dir):
+    """Plot paired seed differences (Het vs Hom) and per-class performance at 30% dropout."""
     setup_plot_style()
     fracs = [float(f) for f in results["intermittent_fractions"]]
     pcts = [f"{int(round(f * 100))}%" for f in fracs]
@@ -125,49 +137,34 @@ def plot_paired_seed_and_per_class(results, out_dir):
     diff_mat = np.array(
         [
             [
-                (het["intermittent"][f"{f:.2f}"]["macro_f1"] - hom["intermittent"][f"{f:.2f}"]["macro_f1"])
-                * 100.0
+                (het["intermittent"][f"{f:.2f}"]["macro_f1"] - hom["intermittent"][f"{f:.2f}"]["macro_f1"]) * 100.0
                 for f in fracs
             ]
             for het, hom in zip(het_seeds, hom_seeds)
         ]
     )
 
-    fig, axes = plt.subplots(1, 2, figsize=(11.8, 4.5))
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.8, 4.5))
 
-    ax = axes[0]
+    # Left: paired seed difference bar chart
     x = np.arange(len(fracs))
     mean_diff = diff_mat.mean(axis=0)
     std_diff = diff_mat.std(axis=0)
 
-    ax.bar(
-        x,
-        mean_diff,
-        yerr=std_diff,
-        capsize=4,
-        color="#1B5E20",
-        alpha=0.75,
-        width=0.55,
-    )
+    ax1.bar(x, mean_diff, yerr=std_diff, capsize=4, color="#1B5E20", alpha=0.75, width=0.55)
     for seed_idx in range(diff_mat.shape[0]):
         jitter = (seed_idx - 2) * 0.06
-        ax.scatter(
-            x + jitter,
-            diff_mat[seed_idx],
-            color="#111111",
-            s=28,
-            zorder=4,
-            alpha=0.75,
-        )
-    ax.axhline(0.0, color="black", linewidth=1.0, linestyle="--")
-    ax.set_xticks(x)
-    ax.set_xticklabels(pcts)
-    ax.set_title("Paired Difference (Heterogeneous - Homogeneous)")
-    ax.set_xlabel("Missing Data Fraction")
-    ax.set_ylabel("Macro-F1 Difference (%)")
-    ax.grid(True, axis="y", linestyle=":", alpha=0.5)
+        ax1.scatter(x + jitter, diff_mat[seed_idx], color="#111111", s=28, zorder=4, alpha=0.75)
 
-    ax2 = axes[1]
+    ax1.axhline(0.0, color="black", linewidth=1.0, linestyle="--")
+    ax1.set_xticks(x)
+    ax1.set_xticklabels(pcts)
+    ax1.set_title("Paired Difference (Heterogeneous - Homogeneous)")
+    ax1.set_xlabel("Missing Data Fraction")
+    ax1.set_ylabel("Macro-F1 Difference (%)")
+    ax1.grid(True, axis="y", linestyle=":", alpha=0.5)
+
+    # Right: horizontal bar chart of per-class F1 at 30% gap
     activities = results["activity_names"]
     y_pos = np.arange(len(activities))
     height = 0.36
@@ -197,6 +194,7 @@ def plot_paired_seed_and_per_class(results, out_dir):
 
 
 def plot_channel_loss(results, out_dir):
+    """Plot robustness under single-axis sensor loss for each channel."""
     setup_plot_style()
     channels = results["channel_names"]
     models = ["Heterogeneous LIF", "Homogeneous LIF", "Non-Spiking ESN", "Feature Classifier"]
@@ -216,18 +214,7 @@ def plot_channel_loss(results, out_dir):
         offset = (idx - 1.5) * width
         ax.bar(x + offset, ch_scores, width, label=m, color=COLORS[m], alpha=0.88)
 
-    pretty_channel_map = {
-        "body_acc_x": r"Body Acc$_x$",
-        "body_acc_y": r"Body Acc$_y$",
-        "body_acc_z": r"Body Acc$_z$",
-        "body_gyro_x": r"Body Gyro$_x$",
-        "body_gyro_y": r"Body Gyro$_y$",
-        "body_gyro_z": r"Body Gyro$_z$",
-        "total_acc_x": r"Total Acc$_x$",
-        "total_acc_y": r"Total Acc$_y$",
-        "total_acc_z": r"Total Acc$_z$",
-    }
-    labels = [pretty_channel_map.get(ch, ch) for ch in channels] + ["Mean"]
+    labels = [CHANNEL_DISPLAY_NAMES.get(ch, ch) for ch in channels] + ["Mean"]
     ax.set_xticks(x)
     ax.set_xticklabels(labels, rotation=20, ha="right")
     ax.set_ylabel("Macro-F1 (%)")
@@ -243,13 +230,14 @@ def plot_channel_loss(results, out_dir):
 
 
 def plot_activity_cost_tradeoff(results, out_dir):
+    """Plot spike counts and estimated SynOps against Macro-F1 performance."""
     setup_plot_style()
     fracs = [float(f) for f in results["intermittent_fractions"]]
     pcts = [int(round(f * 100)) for f in fracs]
 
-    fig, axes = plt.subplots(1, 2, figsize=(11.5, 4.4))
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.5, 4.4))
 
-    ax = axes[0]
+    # Left: spike count vs missing fraction
     for m in ["Heterogeneous LIF", "Homogeneous LIF"]:
         spk_mat = np.array(
             [
@@ -259,17 +247,17 @@ def plot_activity_cost_tradeoff(results, out_dir):
         )
         mean_spk = spk_mat.mean(axis=0)
         std_spk = spk_mat.std(axis=0)
-        ax.plot(pcts, mean_spk, marker="o", linewidth=2.2, color=COLORS[m], label=m)
-        ax.fill_between(pcts, mean_spk - std_spk, mean_spk + std_spk, color=COLORS[m], alpha=0.15)
+        ax1.plot(pcts, mean_spk, marker="o", linewidth=2.2, color=COLORS[m], label=m)
+        ax1.fill_between(pcts, mean_spk - std_spk, mean_spk + std_spk, color=COLORS[m], alpha=0.15)
 
-    ax.set_title("Spike Count per Window")
-    ax.set_xlabel("Missing Readings (%)")
-    ax.set_ylabel("Mean Spikes / Window")
-    ax.set_xticks(pcts)
-    ax.grid(True, linestyle=":", alpha=0.5)
-    ax.legend(frameon=True)
+    ax1.set_title("Spike Count per Window")
+    ax1.set_xlabel("Missing Readings (%)")
+    ax1.set_ylabel("Mean Spikes / Window")
+    ax1.set_xticks(pcts)
+    ax1.grid(True, linestyle=":", alpha=0.5)
+    ax1.legend(frameon=True)
 
-    ax2 = axes[1]
+    # Right: SynOps vs performance scatter
     for m in ["Heterogeneous LIF", "Homogeneous LIF"]:
         seeds = results["models"][m]["seeds"]
         synops = [s["intermittent"]["0.30"]["mean_synops_per_window"] / 1000.0 for s in seeds]
@@ -289,6 +277,7 @@ def plot_activity_cost_tradeoff(results, out_dir):
 
 
 def plot_neural_dynamics_demo(demo_data, out_dir):
+    """Visualize multi-timescale decay curves, corrupted inputs, spike rasters, and population traces."""
     setup_plot_style()
     time_sec = np.arange(128) * 0.02
     x_corrupt = demo_data["x_corrupt"]
@@ -299,6 +288,7 @@ def plot_neural_dynamics_demo(demo_data, out_dir):
 
     fig, axes = plt.subplots(2, 2, figsize=(12.5, 7.6))
 
+    # Top-Left: analytical decay curves
     ax0 = axes[0, 0]
     t_decay = np.linspace(0, 1.0, 200)
     tau_fast, tau_med, tau_slow = demo_data["tau_triplet_ms"]
@@ -311,15 +301,11 @@ def plot_neural_dynamics_demo(demo_data, out_dir):
     ax0.grid(True, linestyle=":", alpha=0.5)
     ax0.legend(frameon=True)
 
+    # Top-Right: corrupted sensor waveform
     ax1 = axes[0, 1]
-    pretty_ch = {
-        "body_acc_x": r"Body Acc$_x$",
-        "body_acc_y": r"Body Acc$_y$",
-        "body_gyro_z": r"Body Gyro$_z$",
-    }
     for ch_label in ["body_acc_x", "body_acc_y", "body_gyro_z"]:
         idx = demo_data["channel_indices"][ch_label]
-        ax1.plot(time_sec, x_corrupt[:, idx], lw=1.5, label=pretty_ch[ch_label])
+        ax1.plot(time_sec, x_corrupt[:, idx], lw=1.5, label=CHANNEL_DISPLAY_NAMES[ch_label])
     ax1.axvspan(gap_start * 0.02, gap_end * 0.02, color="#FFCDD2", alpha=0.5, label="30% Missing Gap")
     ax1.set_title(f"Sensor Input ({demo_data['activity_label']}) with 30% Gap")
     ax1.set_xlabel("Time (s)")
@@ -327,6 +313,7 @@ def plot_neural_dynamics_demo(demo_data, out_dir):
     ax1.grid(True, linestyle=":", alpha=0.5)
     ax1.legend(loc="upper right", fontsize=8.5, frameon=True)
 
+    # Bottom-Left: spike raster sorted by timescale
     ax2 = axes[1, 0]
     order = np.argsort(tau_m)
     spikes_sorted = spikes_het[:, order]
@@ -349,6 +336,7 @@ def plot_neural_dynamics_demo(demo_data, out_dir):
     ax2.set_xlim(0, 2.56)
     ax2.set_ylim(0, N)
 
+    # Bottom-Right: normalized population trace through the gap
     ax3 = axes[1, 1]
     traces_sorted = traces_het[:, order]
     fast_trace = traces_sorted[:, :n_third].mean(axis=1)

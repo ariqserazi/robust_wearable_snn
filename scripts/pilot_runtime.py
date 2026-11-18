@@ -23,9 +23,9 @@ def main():
         val_participant_count=cfg["data"]["val_participant_count"],
     )
     res_cfg = cfg["reservoir"]
-    pilot_records = []
+    records = []
 
-    print("Running runtime and firing-rate check...")
+    print("Running runtime, firing rate, and SynOps pilot check...")
     for n_neurons in res_cfg["pilot_sizes"]:
         for tau_mode, tau_val in [
             ("homogeneous", 80.0),
@@ -49,9 +49,7 @@ def main():
             clf = SpikingReservoirClassifier(reservoir, readout_alpha=10.0)
             clf.fit(splits.X_fit, splits.y_fit)
             preds_val, val_out, eval_sec = clf.predict_and_measure(splits.X_val)
-            val_metrics = compute_classification_metrics(
-                splits.y_val, preds_val, splits.activity_names
-            )
+            val_metrics = compute_classification_metrics(splits.y_val, preds_val, splits.activity_names)
 
             rec = {
                 "n_neurons": int(n_neurons),
@@ -69,16 +67,19 @@ def main():
                 "val_macro_f1": round(val_metrics["macro_f1"], 4),
                 "model_size_kb": round(clf.model_size_bytes / 1024.0, 2),
             }
-            pilot_records.append(rec)
+            records.append(rec)
             print(
-                f"  N={n_neurons} ({tau_mode}): time={rec['fit_time_sec']:.2f}s, "
-                f"rate={rec['mean_firing_rate_hz']:.2f} Hz, val_f1={rec['val_macro_f1']:.4f}"
+                f"  N={n_neurons:3d} ({tau_mode:13s}): "
+                f"fit={rec['fit_time_sec']:.2f}s | "
+                f"rate={rec['mean_firing_rate_hz']:4.2f} Hz | "
+                f"SynOps={rec['mean_synops_per_window']:7.0f} | "
+                f"val_F1={rec['val_macro_f1']:.4f}"
             )
 
     out_dir = ROOT / "results"
     out_dir.mkdir(parents=True, exist_ok=True)
     with open(out_dir / "runtime_pilot.json", "w") as f:
-        json.dump(pilot_records, f, indent=2)
+        json.dump(records, f, indent=2)
 
 
 if __name__ == "__main__":

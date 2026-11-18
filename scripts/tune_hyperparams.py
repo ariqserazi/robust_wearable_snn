@@ -25,12 +25,13 @@ def evaluate_reservoir_across_alphas(
     activity_names,
     alpha_grid,
 ):
-    F_fit = reservoir.run_numpy(X_fit).features
-    F_val_clean = reservoir.run_numpy(X_val_clean).features
-    F_val_gap20 = reservoir.run_numpy(X_val_gap20).features
-    F_val_gap30 = reservoir.run_numpy(X_val_gap30).features
+    """Extract reservoir states once, then evaluate multiple ridge regularization strengths."""
+    F_fit = reservoir.run(X_fit).features
+    F_val_clean = reservoir.run(X_val_clean).features
+    F_val_gap20 = reservoir.run(X_val_gap20).features
+    F_val_gap30 = reservoir.run(X_val_gap30).features
 
-    out_records = []
+    records = []
     for alpha in alpha_grid:
         readout = BalancedRidgeReadout(alpha=alpha).fit(F_fit, y_fit)
         p_clean = readout.predict(F_val_clean)
@@ -41,7 +42,7 @@ def evaluate_reservoir_across_alphas(
         f1_gap20 = compute_classification_metrics(y_val, p_gap20, activity_names)["macro_f1"]
         f1_gap30 = compute_classification_metrics(y_val, p_gap30, activity_names)["macro_f1"]
 
-        out_records.append(
+        records.append(
             {
                 "readout_alpha": float(alpha),
                 "val_f1_clean": round(f1_clean, 4),
@@ -49,7 +50,7 @@ def evaluate_reservoir_across_alphas(
                 "val_f1_gap30": round(f1_gap30, 4),
             }
         )
-    return out_records
+    return records
 
 
 def main():
@@ -64,6 +65,7 @@ def main():
     res_cfg = cfg["reservoir"]
     tune_cfg = cfg["tuning"]
 
+    # Generate test gaps for validation monitoring
     val_masks = generate_intermittent_gap_masks(
         n_windows=len(splits.X_val),
         window_length=splits.X_val.shape[1],
@@ -75,9 +77,10 @@ def main():
     X_val_gap20 = apply_corruption_mask(splits.X_val, val_masks[0.20])
     X_val_gap30 = apply_corruption_mask(splits.X_val, val_masks[0.30])
 
-    print("Tuning time constants on validation split...")
+    print("Tuning membrane timescales on validation subjects...")
     tuning_summary = {"homogeneous": [], "heterogeneous": []}
 
+    # 1. Homogeneous timescale search
     best_hom_score = -1.0
     best_hom_cfg = None
     for tau_ms in tune_cfg["homogeneous_tau_candidates_ms"]:
@@ -114,6 +117,7 @@ def main():
                 best_hom_score = entry["val_f1_clean"]
                 best_hom_cfg = entry
 
+    # 2. Heterogeneous timescale triplet search
     best_het_score = -1.0
     best_het_cfg = None
     for tau_triplet in tune_cfg["heterogeneous_tau_candidates_ms"]:
@@ -158,8 +162,8 @@ def main():
     with open(out_dir / "tuning_results.json", "w") as f:
         json.dump(tuning_summary, f, indent=2)
 
-    print("Best homogeneous:", best_hom_cfg)
-    print("Best heterogeneous:", best_het_cfg)
+    print(f"Selected Homogeneous:    tau={best_hom_cfg['tau_ms']} ms, alpha={best_hom_cfg['readout_alpha']} (Val F1: {best_hom_cfg['val_f1_clean']:.4f})")
+    print(f"Selected Heterogeneous:  tau={best_het_cfg['tau_triplet_ms']} ms, alpha={best_het_cfg['readout_alpha']} (Val F1: {best_het_cfg['val_f1_clean']:.4f})")
 
 
 if __name__ == "__main__":

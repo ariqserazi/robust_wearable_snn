@@ -20,6 +20,29 @@ from src.spiking.lif_reservoir import SpikingLIFReservoir
 from src.spiking.readout import SpikingReservoirClassifier
 
 
+def evaluate_condition_set(clf, X_dict, y_true, activity_names, is_spiking=False):
+    """Evaluate a trained model across a dictionary of corrupted input sets."""
+    metrics_by_key = {}
+    for key, X_eval in X_dict.items():
+        if is_spiking:
+            preds, r_out, eval_sec = clf.predict_and_measure(X_eval)
+            m = compute_classification_metrics(y_true, preds, activity_names)
+            m.update(
+                {
+                    "eval_time_sec": eval_sec,
+                    "mean_spikes_per_window": r_out.mean_spikes_per_window,
+                    "mean_firing_rate_hz": r_out.mean_firing_rate_hz,
+                    "mean_synops_per_window": r_out.mean_synops_per_window,
+                }
+            )
+        else:
+            preds, eval_sec = clf.predict_and_measure(X_eval)
+            m = compute_classification_metrics(y_true, preds, activity_names)
+            m["eval_time_sec"] = eval_sec
+        metrics_by_key[key] = m
+    return metrics_by_key
+
+
 def main():
     with open(ROOT / "configs" / "config.yaml") as f:
         cfg = yaml.safe_load(f)
@@ -33,6 +56,7 @@ def main():
     seeds = cfg["seeds"]
     fracs = cfg["corruption"]["intermittent_fractions"]
 
+    # Load validated hyperparameter configurations
     tuning_path = ROOT / "results" / "tuning_results.json"
     if tuning_path.exists():
         with open(tuning_path) as f:
@@ -101,7 +125,9 @@ def main():
     }
 
     for seed in seeds:
-        print(f"Seed {seed}:")
+        print(f"\n--- Running Seed {seed} ---")
+
+        # 1. Instantiate models
         res_het = SpikingLIFReservoir(
             tau_mode="heterogeneous",
             tau_values_ms=het_tau,
@@ -139,77 +165,32 @@ def main():
             splits.X_train_full, splits.y_train_full
         )
 
-        for model_name, clf_spk in [
-            ("Heterogeneous LIF", clf_het),
-            ("Homogeneous LIF", clf_hom),
-        ]:
+        model_roster = [
+            ("Heterogeneous LIF", clf_het, True),
+            ("Homogeneous LIF", clf_hom, True),
+            ("Non-Spiking ESN", clf_esn, False),
+            ("Feature Classifier", clf_feat, False),
+        ]
+
+        # 2. Evaluate each model under intermittent gaps and channel loss
+        for model_name, model_obj, is_spk in model_roster:
             seed_entry = {
                 "seed": seed,
-                "train_time_sec": clf_spk.train_time_sec,
-                "model_size_bytes": clf_spk.model_size_bytes,
-                "intermittent": {},
-                "channel_loss": {},
+                "train_time_sec": model_obj.train_time_sec,
+                "model_size_bytes": model_obj.model_size_bytes,
+                "intermittent": evaluate_condition_set(
+                    model_obj, X_test_intermittent, splits.y_test, splits.activity_names, is_spiking=is_spk
+                ),
+                "channel_loss": evaluate_condition_set(
+                    model_obj, X_test_channel, splits.y_test, splits.activity_names, is_spiking=is_spk
+                ),
             }
-            for f_key, X_eval in X_test_intermittent.items():
-                preds, r_out, eval_sec = clf_spk.predict_and_measure(X_eval)
-                m = compute_classification_metrics(splits.y_test, preds, splits.activity_names)
-                m.update(
-                    {
-                        "eval_time_sec": eval_sec,
-                        "mean_spikes_per_window": r_out.mean_spikes_per_window,
-                        "mean_firing_rate_hz": r_out.mean_firing_rate_hz,
-                        "mean_synops_per_window": r_out.mean_synops_per_window,
-                    }
-                )
-                seed_entry["intermittent"][f_key] = m
-
-            for ch_name, X_eval in X_test_channel.items():
-                preds, r_out, eval_sec = clf_spk.predict_and_measure(X_eval)
-                m = compute_classification_metrics(splits.y_test, preds, splits.activity_names)
-                m.update(
-                    {
-                        "eval_time_sec": eval_sec,
-                        "mean_spikes_per_window": r_out.mean_spikes_per_window,
-                        "mean_synops_per_window": r_out.mean_synops_per_window,
-                    }
-                )
-                seed_entry["channel_loss"][ch_name] = m
-
             results["models"][model_name]["seeds"].append(seed_entry)
             print(
-                f"  {model_name}: clean={seed_entry['intermittent']['0.00']['macro_f1']:.4f}, "
-                f"gap20={seed_entry['intermittent']['0.20']['macro_f1']:.4f}, "
-                f"gap30={seed_entry['intermittent']['0.30']['macro_f1']:.4f}"
-            )
-
-        for model_name, clf_base in [
-            ("Non-Spiking ESN", clf_esn),
-            ("Feature Classifier", clf_feat),
-        ]:
-            seed_entry = {
-                "seed": seed,
-                "train_time_sec": clf_base.train_time_sec,
-                "model_size_bytes": clf_base.model_size_bytes,
-                "intermittent": {},
-                "channel_loss": {},
-            }
-            for f_key, X_eval in X_test_intermittent.items():
-                preds, eval_sec = clf_base.predict_and_measure(X_eval)
-                m = compute_classification_metrics(splits.y_test, preds, splits.activity_names)
-                m["eval_time_sec"] = eval_sec
-                seed_entry["intermittent"][f_key] = m
-
-            for ch_name, X_eval in X_test_channel.items():
-                preds, eval_sec = clf_base.predict_and_measure(X_eval)
-                m = compute_classification_metrics(splits.y_test, preds, splits.activity_names)
-                m["eval_time_sec"] = eval_sec
-                seed_entry["channel_loss"][ch_name] = m
-
-            results["models"][model_name]["seeds"].append(seed_entry)
-            print(
-                f"  {model_name}: clean={seed_entry['intermittent']['0.00']['macro_f1']:.4f}, "
-                f"gap20={seed_entry['intermittent']['0.20']['macro_f1']:.4f}, "
-                f"gap30={seed_entry['intermittent']['0.30']['macro_f1']:.4f}"
+                f"  {model_name:18s} | "
+                f"clean: {seed_entry['intermittent']['0.00']['macro_f1']:.4f} | "
+                f"20% gap: {seed_entry['intermittent']['0.20']['macro_f1']:.4f} | "
+                f"30% gap: {seed_entry['intermittent']['0.30']['macro_f1']:.4f}"
             )
 
     out_dir = ROOT / "results"

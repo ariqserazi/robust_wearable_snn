@@ -6,6 +6,12 @@ from src.spiking.readout import BalancedRidgeReadout
 
 
 class LeakyESNClassifier:
+    """Non-spiking Leaky Echo State Network baseline.
+
+    Uses continuous-rate leaky integrator neurons with tanh activation,
+    matching the input encoding and recurrent topology of the spiking reservoir.
+    """
+
     def __init__(
         self,
         n_inputs,
@@ -38,6 +44,7 @@ class LeakyESNClassifier:
             size=(self.n_encoded_inputs, self.n_neurons),
         ).astype(np.float32)
 
+        # Sparse recurrence scaled to spectral radius
         mask_rec = conn_rng.random((self.n_neurons, self.n_neurons)) < self.p_rec
         np.fill_diagonal(mask_rec, False)
         W_rec = (
@@ -50,6 +57,8 @@ class LeakyESNClassifier:
 
         self.alpha = float(np.exp(-self.dt_ms / self.tau_ms))
         self.recurrent_fanout = mask_rec.sum(axis=1).astype(np.float32)
+
+        # Theoretical MACs per window for classical continuous RNN
         self.macs_per_window = float(
             128 * (self.n_encoded_inputs * self.n_neurons + mask_rec.sum()) + self.n_neurons * 6
         )
@@ -57,11 +66,13 @@ class LeakyESNClassifier:
         self.clf = BalancedRidgeReadout(alpha=self.readout_alpha)
         self.train_time_sec = 0.0
 
-    def _run_states(self, X):
+    def extract_features(self, X):
+        """Simulate continuous reservoir dynamics and pool temporal state statistics."""
         B, T, _ = X.shape
         N = self.n_neurons
         X_enc = encode_sensory_inputs(X)
         I_ff = np.einsum("btc,cn->btn", X_enc, self.W_in, optimize=True)
+
         h = np.zeros((B, N), dtype=np.float32)
         states = np.zeros((B, T, N), dtype=np.float32)
         a = self.alpha
@@ -72,6 +83,7 @@ class LeakyESNClassifier:
             h = a * h + one_minus_a * np.tanh(pre)
             states[:, t, :] = h
 
+        # Temporal sub-window pooling matching the spiking reservoir
         bin_edges = np.linspace(0, T, self.n_temporal_bins + 1, dtype=int)
         feats = []
         for b_idx in range(self.n_temporal_bins):
@@ -83,14 +95,18 @@ class LeakyESNClassifier:
 
     def fit(self, X_train, y_train):
         t0 = time.perf_counter()
-        F_train = self._run_states(X_train)
+        F_train = self.extract_features(X_train)
         self.clf.fit(F_train, y_train)
         self.train_time_sec = time.perf_counter() - t0
         return self
 
+    def predict(self, X_eval):
+        F_eval = self.extract_features(X_eval)
+        return self.clf.predict(F_eval)
+
     def predict_and_measure(self, X_eval):
         t0 = time.perf_counter()
-        F_eval = self._run_states(X_eval)
+        F_eval = self.extract_features(X_eval)
         preds = self.clf.predict(F_eval)
         eval_sec = time.perf_counter() - t0
         return preds, eval_sec

@@ -28,6 +28,7 @@ def main():
     )
 
     n_test, window_len, n_channels = splits.X_test.shape
+
     intermittent_masks = generate_intermittent_gap_masks(
         n_windows=n_test,
         window_length=window_len,
@@ -41,6 +42,7 @@ def main():
         channel_names=splits.channel_names,
     )
 
+    # Save pre-split standardized arrays
     np.savez_compressed(
         proc_dir / "uci_har_splits.npz",
         X_train_full=splits.X_train_full,
@@ -59,13 +61,14 @@ def main():
         scaler_std=splits.scaler_std,
     )
 
+    # Save evaluation corruption masks
     np.savez_compressed(
         proc_dir / "corruption_masks.npz",
         **{f"intermittent_{k:.2f}": v for k, v in intermittent_masks.items()},
         **{f"channel_{k}": v for k, v in channel_masks.items()},
     )
 
-    meta = {
+    metadata = {
         "n_train_windows": int(splits.X_train_full.shape[0]),
         "n_fit_windows": int(splits.X_fit.shape[0]),
         "n_val_windows": int(splits.X_val.shape[0]),
@@ -79,13 +82,13 @@ def main():
         "test_participants": [int(x) for x in np.unique(splits.subj_test)],
     }
     with open(proc_dir / "metadata.json", "w") as f:
-        json.dump(meta, f, indent=2)
+        json.dump(metadata, f, indent=2)
 
-    print("Prepared UCI HAR splits and corruption masks:")
-    print(f"  Train full: {splits.X_train_full.shape}")
-    print(f"  Fit split:  {splits.X_fit.shape}")
-    print(f"  Val split:  {splits.X_val.shape}")
-    print(f"  Test split: {splits.X_test.shape}")
+    print("UCI HAR data preparation complete:")
+    print(f"  Train (full): {splits.X_train_full.shape}")
+    print(f"  Fit split:    {splits.X_fit.shape}")
+    print(f"  Val split:    {splits.X_val.shape}")
+    print(f"  Test split:   {splits.X_test.shape}")
 
 
 if __name__ == "__main__":
