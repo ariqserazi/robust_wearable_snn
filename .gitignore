@@ -7,3 +7,10 @@ data/raw/
 data/processed/
 *.egg-info/
 .pytest_cache/
+.vscode/
+*.aux
+*.log
+*.out
+*.synctex.gz
+*.fls
+*.fdb_latexmk
