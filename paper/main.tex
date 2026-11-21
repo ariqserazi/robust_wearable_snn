@@ -1,0 +1,888 @@
+\documentclass[12pt,letterpaper]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{iftex}
+\ifPDFTeX
+  \usepackage{times}
+\else
+  \usepackage{fontspec}
+  \setmainfont{Times New Roman}
+  \setmonofont{Courier New}
+\fi
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\graphicspath{{figures/}{../results/figures/}{results/figures/}}
+\usepackage{booktabs}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{caption}
+\usepackage{setspace}
+\usepackage[hidelinks]{hyperref}
+
+% Figure and Table caption styling per guidelines
+\captionsetup[figure]{labelfont=bf,labelsep=colon,font=small}
+\captionsetup[table]{labelfont=bf,labelsep=colon,font=small,justification=centering}
+
+% Code listing styling
+\definecolor{codegray}{rgb}{0.5,0.5,0.5}
+\definecolor{codebg}{rgb}{0.97,0.97,0.97}
+\lstset{
+  basicstyle=\ttfamily\scriptsize,
+  backgroundcolor=\color{codebg},
+  breaklines=true,
+  numbers=left,
+  numberstyle=\tiny\color{codegray},
+  numbersep=5pt,
+  frame=single,
+  rulecolor=\color{codegray!40},
+  tabsize=2,
+  showstringspaces=false,
+  keepspaces=true,
+  commentstyle=\color{green!50!black}\itshape,
+  keywordstyle=\color{blue}\bfseries,
+  stringstyle=\color{purple}
+}
+
+\begin{document}
+
+% =========================================================================
+% COVER PAGE (Physical Page 1)
+% =========================================================================
+\begin{titlepage}
+\begin{center}
+\vspace*{1.5in}
+
+{\Large \textbf{Temporal Heterogeneity for Robust Wearable Activity Recognition}}\par
+\vspace{1.5in}
+
+{\large \textbf{Ariq Serazi, Kartik Patel, Mehul Khajuria, Samuel Asher Kappala}}\par
+\vspace{0.8in}
+
+{\normalsize 11/18/2026}\par
+\vspace{0.3in}
+{\normalsize 525 Brain Inspired Computing}\par
+\vspace{0.1in}
+{\normalsize Prof. Konstantinos Michmizos}
+
+\vfill
+\end{center}
+\end{titlepage}
+
+% =========================================================================
+% INTENTIONAL BLANK REVERSE PAGE (Physical Page 2)
+% =========================================================================
+\thispagestyle{empty}
+\null
+\newpage
+
+% =========================================================================
+% BODY STARTS HERE (Physical Page 3, Numbered Page 1)
+% =========================================================================
+\setcounter{page}{1}
+
+\section*{Abstract}
+Missing sensor readings can interrupt wearable activity recognition. We tested whether varied membrane time constants improve classification with a fixed spiking reservoir. Four models were evaluated on smartphone motion recordings using participant-separated data, five model seeds, contiguous gaps, and individual channel loss. At a nominal 40\% gap, the heterogeneous reservoir achieved a macro-averaged F1 score of 78.51\%, compared with 74.65\% for the homogeneous reservoir and 59.61\% for a non-spiking reservoir. The homogeneous reservoir performed better on clean inputs, at 93.92\% versus 93.01\%, and heterogeneity did not improve average performance under channel loss. Large gaps also produced substantial variation across seeds. These results support a conditional robustness advantage for diverse temporal dynamics. The heterogeneous reservoir emitted fewer spikes, but the software measurements do not establish energy savings.
+
+\section{Introduction}
+Wearable activity recognition maps motion measurements to actions such as walking, sitting, and standing. Smartphone accelerometer and gyroscope recordings provide an accessible setting for studying this task~\cite{anguita2013har}. We investigated whether heterogeneous neuronal time constants improve activity classification when sensor readings are missing. This question matters because a classifier that depends on uninterrupted observations may fail during a temporary loss of data.
+
+Neurons with different membrane time constants respond over different temporal scales. Prior work connects neural heterogeneity with improved learning in spiking networks~\cite{pereznieves2021heterogeneity}. A mixture of fast and slow dynamics may therefore retain useful information across interruptions while responding to changes in the available signal.
+
+We compared homogeneous and heterogeneous spiking reservoirs with a non-spiking echo state network and a statistical-feature classifier. The evaluation separated contiguous all-channel gaps from persistent loss of one channel and measured classification performance, variation across model seeds, and spike activity. This design tests a specific robustness hypothesis without assuming that heterogeneity benefits every missing-data condition.
+
+\section{Background on Neuronal Timescales and Reservoir Memory}
+A reservoir maps an input sequence into an evolving internal state, while a trained readout converts summaries of that state into predictions. In our implementation, recurrent connections remain fixed and only the readout is fitted. A leaky integrate-and-fire (LIF) neuron accumulates input, emits a spike when its voltage crosses a threshold, and resets its voltage. Its membrane time constant controls how quickly previous state decays.
+
+Perez-Nieves et al.~\cite{pereznieves2021heterogeneity} demonstrate benefits of neuronal heterogeneity in trained spiking networks. Their findings motivate testing whether diverse dynamics also help a fixed reservoir under missing observations. Li et al.~\cite{li2023efficient} study spatio-temporal spiking networks for human activity recognition, establishing a connection between spike-based processing and wearable sensing. Our study uses a different architecture and does not reproduce their energy results. Agrawal et al.~\cite{agrawal2026spiking} investigate heterogeneous harmonic resonate-and-fire dynamics for time series. Their second-order state-space formulation differs from the first-order voltage dynamics used here, limiting direct performance comparisons.
+
+For neuron $i$, the discrete decay factor $\alpha_i$ depends on its membrane time constant $\tau_i$ and the simulation step $\Delta t$. Larger time constants produce slower decay. In the implemented reservoir, the input gain $g_i$ also depends on this factor:
+\begin{equation}
+  \alpha_i = \exp\!\left(-\frac{\Delta t}{\tau_i}\right), \quad g_i = 1.45 (1 - \alpha_i)^{0.65}
+  \label{eq:decay_gain}
+\end{equation}
+
+Let $\mathbf{J}_t$ denote the sum of encoded feedforward input current, tonic bias current, and recurrent synaptic current from the previous state trace. The pre-reset membrane potential $\mathbf{u}_t$, binary spike vector $\mathbf{s}_t$, post-reset membrane potential $\mathbf{v}_t$, and low-pass recurrent synaptic trace $\mathbf{r}_t$ obey the following componentwise updates:
+\begin{align}
+  \mathbf{u}_t &= \boldsymbol{\alpha} \odot \mathbf{v}_{t-1} + \mathbf{g} \odot \mathbf{J}_t \label{eq:voltage} \\
+  \mathbf{s}_t &= \mathbf{1}[\mathbf{u}_t \ge 1.0], \quad \mathbf{v}_t = \max(0, \mathbf{u}_t - \mathbf{s}_t) \label{eq:spike_reset} \\
+  \mathbf{r}_t &= \boldsymbol{\alpha} \odot \mathbf{r}_{t-1} + (1 - \boldsymbol{\alpha}) \odot \mathbf{s}_t + 0.15 (1 - \boldsymbol{\alpha}) \odot \mathbf{v}_t \label{eq:trace}
+\end{align}
+where $\odot$ denotes the elementwise product and $\mathbf{1}[\cdot]$ is the indicator function. The trace combines threshold spikes with residual subthreshold membrane potential, so recurrent communication is not exclusively spike-based. Slower dynamics may preserve information through a gap, but this explanation is a hypothesis about the mechanism. Changing time constants changes decay, input gain, and trace evolution together. The experiment therefore evaluates the implemented combination rather than an isolated effect of time-constant diversity.
+
+\section{Reservoir Comparison and Sensor Corruption Protocol}
+
+\subsection{Participant-Separated Motion Recordings}
+We used the UCI Human Activity Recognition dataset~\cite{anguita2013har}, with nine channels comprising three axes each of body acceleration, body angular velocity, and total acceleration. Each window contained 128 samples at 50~Hz, corresponding to 2.56 seconds. The six labels were walking, walking upstairs, walking downstairs, sitting, standing, and lying down. We used the raw inertial recordings rather than the dataset's pre-computed feature vectors.
+
+The official training set contained 7,352 windows from 21 participants, and the test set contained 2,947 windows from nine separate participants. Split seed 42 selected five training participants for validation, leaving 5,392 fitting windows and 1,960 validation windows. Channel normalization used only the fitting data during tuning. After model selection, normalization and the readout were refitted on the full official training set. Readout-feature normalization also used training data only. Test participants remained strictly excluded from all fitting and hyperparameter selection.
+
+\subsection{Reservoir Architecture and Activity Readout}
+Each standardized channel was represented by its linear value, positive part $\max(0, X)$, and negative magnitude $\max(0, -X)$, yielding 27 continuous input components. Both spiking conditions used 128 neurons, connection probability $p_{\text{rec}} = 0.15$, no self-connections, recurrent spectral radius 0.90, and a 20~ms simulation step. In accordance with Dale's principle, approximately 80\% of neurons had positive outgoing weights. Input weights were Gaussian with standard deviation $0.65/\sqrt{27}$; tonic bias currents were drawn uniformly from 0.04 to 0.15. Voltage and trace buffers started at zero for each window.
+
+The selected homogeneous time constant was 80~ms. The heterogeneous reservoir was partitioned into three sub-populations of 42, 42, and 44 neurons centered at 40, 160, and 640~ms. Multiplicative log-normal jitter had log-space standard deviation 0.10, and time constants were clipped to 10--1,200~ms. Paired spiking runs shared their feedforward weights, recurrent graph structure, excitatory/inhibitory signs, and biases; they differed only in timescale assignments and the dependent gain and trace dynamics.
+
+Four temporal-bin trace means were concatenated with the minimum and median across bin means, the full-window trace mean and standard deviation, and the mean spike vector. The resulting 1,152 features were standardized and passed to a class-balanced ridge readout. It fitted six scores using $+1/-1$ targets, inverse-frequency sample weights, and an unregularized intercept. The predicted activity corresponded to the argmax score.
+
+\subsection{Baselines and Validation Selection}
+The echo state network (ESN) used 128 leaky tanh units and the same input encoding, connection probability, spectral radius, and input scale. Four bin means plus a global mean and standard deviation produced 768 features. The feature classifier baseline used 153 kinematics statistics, including per-channel amplitude summaries (mean, std, min, max, RMS, IQR), successive-difference statistics, zero-crossing rate, and four-bin means and standard deviations. Both baselines used the same class-balanced readout formulation. The feature classifier was deterministic, so its seed-labelled runs gave identical predictive scores.
+
+We selected time constants and ridge regularization using clean validation macro-F1 at reservoir seed zero. The homogeneous grid contained 20, 40, 80, 160, 320, and 640~ms. Six heterogeneous triplets and regularization values 5, 10, 20, and 30 were evaluated. Validation scores at 20\% and 30\% gaps were recorded but did not drive selection. Both selected spiking readouts used regularization $\alpha = 5.0$. The echo state network reused the homogeneous time constant and regularization; the feature classifier used regularization 10.0. Final models were fitted on clean training windows.
+
+\subsection{Missing Observations and Performance Measures}
+For contiguous gaps, one randomly positioned block was zeroed out across all nine channels in every test window. Nominal missing fractions of 0\%, 10\%, 20\%, 30\%, and 40\% corresponded to 0, 13, 26, 38, and 51 dropped samples. Test mask seed 202610 generated condition-specific masks that were shared across all models and seeds. Each fraction used separately sampled starts. Validation corruption used seed 999.
+
+Channel loss removed one of the nine input channels for the entire duration of the window, with each channel evaluated independently. Missing standardized values were imputed with zero, equivalent to the training-set channel mean. No missingness indicator or corruption-based retraining was used.
+
+We evaluated model seeds 0--4. Accuracy measures the fraction of correctly classified windows; macro-F1 averages the six class F1 scores equally. Descriptive spreads report the mean $\pm$ population standard deviation across the five seeds.
+
+\section{Results and Discussion}
+The heterogeneous reservoir achieved the highest mean macro-F1 at nominal gaps of 20\%, 30\%, and 40\%, while homogeneous LIF performed best on clean data and at 10\% gaps (Table~\ref{tab:scores}). The heterogeneous-minus-homogeneous difference was $+2.60$ percentage points at 30\% and $+3.86$ points at 40\%. Both spiking models exceeded the non-spiking baselines at these larger gaps, supporting a benefit of temporal processing under this corruption protocol.
+
+\begin{table}[htbp]
+\centering
+\caption{Test macro-F1 (mean $\pm$ population standard deviation across five seeds). Het and Hom denote heterogeneous and homogeneous LIF; ESN denotes the echo state network.}
+\label{tab:scores}
+\begin{tabular}{lcccc}
+\toprule
+Nominal Gap & Het LIF & Hom LIF & Non-Spiking ESN & Feature Classifier \\
+\midrule
+0\% (Clean) & 93.01 $\pm$ 0.57 & \textbf{93.92 $\pm$ 0.38} & 92.46 $\pm$ 0.51 & 88.19 $\pm$ 0.00 \\
+10\% Gap    & 92.37 $\pm$ 0.22 & \textbf{93.16 $\pm$ 0.39} & 92.01 $\pm$ 0.38 & 80.39 $\pm$ 0.00 \\
+20\% Gap    & \textbf{90.46 $\pm$ 1.24} & 90.11 $\pm$ 1.17 & 88.28 $\pm$ 1.57 & 70.08 $\pm$ 0.00 \\
+30\% Gap    & \textbf{85.96 $\pm$ 6.91} & 83.36 $\pm$ 4.28 & 75.08 $\pm$ 6.16 & 56.92 $\pm$ 0.00 \\
+40\% Gap    & \textbf{78.51 $\pm$ 11.59} & 74.65 $\pm$ 8.81 & 59.61 $\pm$ 8.03 & 45.26 $\pm$ 0.00 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Robustness Depended on Gap Severity and Model Seed}
+On clean inputs, heterogeneous LIF reached 93.01\% macro-F1, below homogeneous LIF at 93.92\%; all five paired seeds favored the homogeneous model. At a 20\% gap, the mean heterogeneous advantage was 0.35 points. Four of five paired seeds favored heterogeneity at both 30\% and 40\%, but the 40\% paired differences ranged from $-10.73$ to $+22.19$ points (Figure~\ref{fig:robustness}). This wide spread means that the mean benefit did not hold for every initialization.
+
+\begin{figure}[htbp]
+\centering
+\IfFileExists{results/figures/intermittent_gaps.png}{%
+  \includegraphics[width=0.92\linewidth]{results/figures/intermittent_gaps.png}%
+}{%
+  \IfFileExists{figures/intermittent_gaps.png}{%
+    \includegraphics[width=0.92\linewidth]{figures/intermittent_gaps.png}%
+  }{%
+    \IfFileExists{intermittent_gaps.png}{%
+      \includegraphics[width=0.92\linewidth]{intermittent_gaps.png}%
+    }{%
+      \fbox{\parbox[c][55mm][c]{0.92\linewidth}{\centering \textbf{[Figure 1: Macro-F1 Under Contiguous Gaps]}\\[4pt]\small (\texttt{intermittent\_gaps.png})}}%
+    }%
+  }%
+}
+\caption{Macro-F1 under contiguous gaps (left) and accuracy change from each model's clean score in percentage points (right). Shading shows population standard deviation across model seeds.}
+\label{fig:robustness}
+\end{figure}
+
+Accuracy and macro-F1 revealed different aspects of degradation. At 40\%, heterogeneous and homogeneous LIF achieved mean accuracies of 78.71\% and 75.86\%, respectively. The echo state network achieved 62.71\% accuracy but 59.61\% macro-F1, and the feature classifier achieved 50.19\% accuracy but 45.26\% macro-F1. Lower macro-F1 indicates that performance was distributed unevenly across activities. At a 30\% gap, heterogeneous LIF improved mean class F1 for five of six activities, with gains of 5.78 points for walking and 5.71 for lying down; sitting decreased by 1.03 points (Figure~\ref{fig:paired}).
+
+\begin{figure}[htbp]
+\centering
+\IfFileExists{results/figures/seed_diffs_per_class.png}{%
+  \includegraphics[width=0.92\linewidth]{results/figures/seed_diffs_per_class.png}%
+}{%
+  \IfFileExists{figures/seed_diffs_per_class.png}{%
+    \includegraphics[width=0.92\linewidth]{figures/seed_diffs_per_class.png}%
+  }{%
+    \IfFileExists{seed_diffs_per_class.png}{%
+      \includegraphics[width=0.92\linewidth]{seed_diffs_per_class.png}%
+    }{%
+      \fbox{\parbox[c][55mm][c]{0.92\linewidth}{\centering \textbf{[Figure 2: Paired Differences and Class F1]}\\[4pt]\small (\texttt{seed\_diffs\_per\_class.png})}}%
+    }%
+  }%
+}
+\caption{Paired heterogeneous-minus-homogeneous macro-F1 differences in percentage points (left) and mean class F1 at a 30\% gap (right). Dots show individual seeds; left error bars show population standard deviation.}
+\label{fig:paired}
+\end{figure}
+
+\subsection{Persistent Channel Loss Produced a Different Ranking}
+Under single-channel loss, the non-spiking reservoir achieved the highest channel-averaged macro-F1 at 86.05\%, followed by homogeneous LIF at 85.96\% and heterogeneous LIF at 85.27\%. Heterogeneous LIF accuracy varied from 71.77\% when total acceleration $x$ was removed to 91.94\% when body gyroscope $x$ was removed. These channel-specific accuracies show that the inputs were not interchangeable. A mixture of temporal scales may help bridge an interruption without replacing information absent throughout the window.
+
+\subsection{Fewer Spikes Did Not Imply Faster Execution}
+The heterogeneous reservoir emitted 938.5 spikes per clean window on average, compared with 1,348.7 for the homogeneous model, a reduction of approximately 30.4\%. Nevertheless, its recorded clean-test execution time was longer (Table~\ref{tab:cost}). The dense NumPy implementation and continuous recurrent trace prevent interpreting spike count as a direct measurement of runtime or energy.
+
+\begin{table}[htbp]
+\centering
+\caption{Mean clean-input runtime and spike activity. Training includes feature extraction and readout fitting; testing covers all 2,947 test windows.}
+\label{tab:cost}
+\begin{tabular}{lccc}
+\toprule
+Model & Train Time (s) & Test Time (s) & Spikes / Window \\
+\midrule
+Heterogeneous LIF  & 1.218 & 0.474 & 938.5 \\
+Homogeneous LIF    & 1.074 & 0.378 & 1,348.7 \\
+Non-Spiking ESN    & 0.795 & 0.287 & --- \\
+Feature Classifier & 0.228 & 0.106 & --- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The logged synaptic-operation proxy multiplies spike counts by recurrent fanout plus six output connections. It omits parts of the actual 1,152-feature readout and continuous-state computation. Accordingly, these measurements indicate activity differences but do not establish the hardware-energy gains studied in other neuromorphic architectures~\cite{li2023efficient,agrawal2026spiking}.
+
+\subsection{Interpretation and Limits of the Comparison}
+The larger-gap results are consistent with the hypothesis that slow components retain useful state while fast components track available observations. However, the heterogeneous setting differs from the homogeneous setting in both spread and average timescale. Time constants also change input gain and recurrent-trace behavior. Matched-average controls, fixed-gain comparisons, and removal of the voltage contribution would help determine which component accounts for the benefit.
+
+The study used one dataset, one participant split, five model seeds, and one mask realization per gap fraction. Overlapping windows from a participant are not independent subject-level replications. Repeated participant splits and additional mask seeds are needed to estimate reliability beyond the reported conditions. The simplified corruptions also exclude repeated packet losses, drift, asynchronous sampling, and simultaneous sensor failures. Because body and total acceleration are related signals, removing a processed channel is not equivalent to losing an entire physical accelerometer.
+
+\section{Conclusions}
+Heterogeneous membrane time constants improved mean activity-classification performance at large contiguous sensor gaps in the five-seed experiment. At a nominal 40\% gap, heterogeneous LIF reached 78.51\% macro-F1 compared with 74.65\% for homogeneous LIF. Homogeneous LIF retained an advantage on clean inputs, and heterogeneity did not improve average channel-loss performance. The benefit was therefore conditional and sensitive to initialization. Matched-timescale controls and repeated corruption masks are the most direct next experiments. Lower spike activity is a separate observation and does not establish energy savings in the current software implementation.
+
+\section*{Acknowledgments}
+We thank the creators of the UCI Human Activity Recognition dataset for making the motion recordings publicly available.
+
+% Self-contained bibliography in ASME numeric order
+\begin{thebibliography}{9}
+\bibitem{anguita2013har}
+D.~Anguita, A.~Ghio, L.~Oneto, X.~Parra, and J.~L. Reyes-Ortiz, ``A public domain dataset for human activity recognition using smartphones,'' in \emph{Proc. 21st European Symposium on Artificial Neural Networks, Computational Intelligence and Machine Learning (ESANN)}, Bruges, Belgium, 2013, pp. 437--442.
+
+\bibitem{pereznieves2021heterogeneity}
+N.~Perez-Nieves, V.~C.~H. Leung, P.~L. Dragotti, and D.~F.~M. Goodman, ``Neural heterogeneity promotes robust learning,'' \emph{Nature Communications}, vol.~12, no.~1, p. 5791, 2021.
+
+\bibitem{li2023efficient}
+Y.~Li, R.~Yin, Y.~Kim, and P.~Panda, ``Efficient human activity recognition with spatio-temporal spiking neural networks,'' \emph{Frontiers in Neuroscience}, vol.~17, p. 1233037, 2023.
+
+\bibitem{agrawal2026spiking}
+K.~Agrawal, V.~Nagabhushana, A.~Vikram, V.~Sharma, and A.~Borthakur, ``A spiking heterogeneous harmonic resonate-and-fire state space model for time series,'' in \emph{Proc. 43rd International Conference on Machine Learning (ICML)}, PMLR vol. 306, 2026.
+\end{thebibliography}
+
+\newpage
+\appendix
+\section{Core Implementation Code}
+The listings below provide the configuration, spiking LIF reservoir dynamics, class-balanced ridge readout, sensor corruption protocol, and main evaluation loop. The complete repository, including data downloading and plotting utilities, is available at \url{https://github.com/ariqserazi/robust_wearable_snn}.
+
+\subsection{\texttt{configs/config.yaml}}
+\begin{lstlisting}
+experiment_name: "uci_har_spiking_reservoir"
+seeds: [0, 1, 2, 3, 4]
+
+data:
+  raw_dir: "data/raw"
+  processed_dir: "data/processed"
+  include_total_acc: true
+  sampling_rate_hz: 50.0
+  window_length: 128
+  dt_ms: 20.0
+  val_participant_count: 5
+
+corruption:
+  mask_seed: 202610
+  intermittent_fractions: [0.0, 0.10, 0.20, 0.30, 0.40]
+
+reservoir:
+  pilot_sizes: [128, 256]
+  n_neurons: 128
+  p_rec: 0.15
+  excitatory_fraction: 0.80
+  spectral_radius: 0.90
+  input_scale: 0.65
+  v_th: 1.0
+  bias_current: 0.15
+  n_temporal_bins: 4
+
+tuning:
+  readout_alpha_grid: [5.0, 10.0, 20.0, 30.0]
+  homogeneous_tau_candidates_ms:
+    - 20.0
+    - 40.0
+    - 80.0
+    - 160.0
+    - 320.0
+    - 640.0
+  heterogeneous_tau_candidates_ms:
+    - [20.0, 80.0, 320.0]
+    - [20.0, 120.0, 480.0]
+    - [25.0, 100.0, 400.0]
+    - [30.0, 150.0, 600.0]
+    - [20.0, 160.0, 640.0]
+    - [40.0, 160.0, 640.0]
+\end{lstlisting}
+
+\subsection{\texttt{src/spiking/lif\_reservoir.py}}
+\begin{lstlisting}[language=Python]
+from dataclasses import dataclass
+from typing import Optional
+import time
+import numpy as np
+
+
+def encode_sensory_inputs(X):
+    """Split sensory signals into linear, positive (ON), and negative (OFF) channels."""
+    pos = np.maximum(0.0, X)
+    neg = np.maximum(0.0, -X)
+    return np.concatenate([X, pos, neg], axis=-1).astype(np.float32)
+
+
+@dataclass
+class ReservoirOutput:
+    features: np.ndarray
+    mean_spikes_per_window: float
+    mean_firing_rate_hz: float
+    mean_synops_per_window: float
+    silent_neuron_fraction: float
+    hyperactive_fraction: float
+    runtime_sec: float
+    spike_raster: Optional[np.ndarray] = None
+    membrane_traces: Optional[np.ndarray] = None
+    synaptic_traces: Optional[np.ndarray] = None
+
+
+class SpikingLIFReservoir:
+    """Recurrent Leaky Integrate-and-Fire (LIF) reservoir with heterogeneous or homogeneous time constants.
+
+    Neurons follow discrete-time LIF dynamics with reset-by-subtraction and
+    exponential low-pass filtered synaptic traces for readout feature extraction.
+    """
+
+    def __init__(
+        self,
+        n_inputs,
+        n_neurons=128,
+        tau_mode="homogeneous",
+        tau_values_ms=80.0,
+        dt_ms=20.0,
+        p_rec=0.15,
+        excitatory_fraction=0.80,
+        spectral_radius=0.90,
+        input_scale=0.65,
+        v_th=1.0,
+        bias_current=0.15,
+        n_temporal_bins=4,
+        seed=0,
+    ):
+        self.n_inputs = n_inputs
+        self.n_encoded_inputs = n_inputs * 3
+        self.n_neurons = int(n_neurons)
+        self.tau_mode = tau_mode
+        self.tau_values_ms = tau_values_ms
+        self.dt_ms = float(dt_ms)
+        self.p_rec = float(p_rec)
+        self.excitatory_fraction = float(excitatory_fraction)
+        self.spectral_radius = float(spectral_radius)
+        self.input_scale = float(input_scale)
+        self.v_th = float(v_th)
+        self.bias_current = float(bias_current)
+        self.n_temporal_bins = int(n_temporal_bins)
+        self.seed = int(seed)
+
+        # Separate RNG streams for structural connectivity vs timescale dispersion
+        conn_rng = np.random.default_rng(self.seed * 10007 + 42)
+
+        # Feedforward input projections
+        self.W_in = conn_rng.normal(
+            0.0,
+            self.input_scale / np.sqrt(self.n_encoded_inputs),
+            size=(self.n_encoded_inputs, self.n_neurons),
+        ).astype(np.float32)
+
+        # Dale's principle: partition neurons into excitatory and inhibitory populations
+        n_exc = int(round(self.n_neurons * self.excitatory_fraction))
+        signs = np.ones(self.n_neurons, dtype=np.float32)
+        signs[n_exc:] = -1.0
+        conn_rng.shuffle(signs)
+        self.neuron_signs = signs
+
+        # Sparse recurrent connectivity with zero autapses
+        mask_rec = conn_rng.random((self.n_neurons, self.n_neurons)) < self.p_rec
+        np.fill_diagonal(mask_rec, False)
+
+        raw_weights = np.abs(
+            conn_rng.normal(0.0, 1.0, size=(self.n_neurons, self.n_neurons))
+        ).astype(np.float32)
+        W_rec = (self.neuron_signs[:, None] * (raw_weights * mask_rec)).astype(np.float32)
+
+        # Normalize recurrent weight matrix to desired spectral radius
+        eigvals = np.linalg.eigvals(W_rec)
+        max_eig = float(np.max(np.abs(eigvals))) + 1e-8
+        self.W_rec = (W_rec * (self.spectral_radius / max_eig)).astype(np.float32)
+
+        # Synaptic fan-out for estimating neuromorphic energy (SynOps)
+        self.recurrent_fanout = mask_rec.sum(axis=1).astype(np.float32)
+        self.total_fanout = self.recurrent_fanout + 6.0  # Recurrent post-synaptic targets + readout projections
+
+        # Baseline tonic bias current to keep neurons near firing threshold
+        self.bias = conn_rng.uniform(0.04, self.bias_current, size=(1, self.n_neurons)).astype(np.float32)
+
+        # Membrane time constants and decay factor alpha = exp(-dt / tau)
+        self.tau_m = self._build_tau_vector()
+        self.alpha = np.exp(-self.dt_ms / self.tau_m).astype(np.float32)
+
+    def _build_tau_vector(self):
+        """Construct the membrane time constant vector tau_m across reservoir neurons."""
+        if self.tau_mode == "homogeneous":
+            if isinstance(self.tau_values_ms, (list, tuple, np.ndarray)):
+                tau_val = float(self.tau_values_ms[0])
+            else:
+                tau_val = float(self.tau_values_ms)
+            return np.full(self.n_neurons, tau_val, dtype=np.float32)
+
+        if self.tau_mode == "heterogeneous":
+            # Three sub-populations (fast, medium, slow) with log-normal dispersion
+            tau_fast, tau_med, tau_slow = [float(x) for x in self.tau_values_ms[:3]]
+            tau_rng = np.random.default_rng(self.seed * 99991 + 7)
+            n_third = self.n_neurons // 3
+            n_rem = self.n_neurons - 2 * n_third
+
+            fast_pop = tau_fast * np.exp(tau_rng.normal(0.0, 0.10, size=n_third))
+            med_pop = tau_med * np.exp(tau_rng.normal(0.0, 0.10, size=n_third))
+            slow_pop = tau_slow * np.exp(tau_rng.normal(0.0, 0.10, size=n_rem))
+
+            taus = np.concatenate([fast_pop, med_pop, slow_pop]).astype(np.float32)
+            return np.clip(taus, 10.0, 1200.0)
+
+        raise ValueError(f"Unknown tau_mode: {self.tau_mode}")
+
+    def run(self, X, return_traces=False):
+        """Simulate reservoir dynamics over batch X with shape (batch_size, time_steps, n_inputs)."""
+        t0 = time.perf_counter()
+        B, T, _ = X.shape
+        N = self.n_neurons
+
+        # Feedforward input currents: (B, T, N)
+        X_enc = encode_sensory_inputs(X)
+        I_ff = np.einsum("btc,cn->btn", X_enc, self.W_in, optimize=True) + self.bias
+
+        # State buffers
+        v = np.zeros((B, N), dtype=np.float32)
+        r = np.zeros((B, N), dtype=np.float32)
+        spikes = np.zeros((B, T, N), dtype=np.float32)
+        traces = np.zeros((B, T, N), dtype=np.float32)
+        v_hist = np.zeros((B, T, N), dtype=np.float32) if return_traces else None
+
+        alpha = self.alpha[None, :]
+        one_minus_alpha = 1.0 - alpha
+        # Timescale-dependent gain compensation to prevent slow neurons from dominating
+        v_gain = np.power(one_minus_alpha, 0.65).astype(np.float32) * 1.45
+
+        for t in range(T):
+            I_rec = r @ self.W_rec
+            drive = I_ff[:, t, :] + I_rec
+            v = alpha * v + v_gain * drive
+
+            # Threshold spike check
+            fired = (v >= self.v_th).astype(np.float32)
+            spikes[:, t, :] = fired
+
+            # Soft reset (reset by subtraction)
+            v = np.maximum(0.0, v - fired * self.v_th)
+
+            # Synaptic low-pass filter update
+            r = alpha * r + one_minus_alpha * fired + 0.15 * one_minus_alpha * v
+            traces[:, t, :] = r
+
+            if return_traces:
+                v_hist[:, t, :] = v
+
+        # Multi-scale temporal feature pooling across sub-windows
+        bin_edges = np.linspace(0, T, self.n_temporal_bins + 1, dtype=int)
+        bin_traces = []
+        for b_idx in range(self.n_temporal_bins):
+            t_start, t_end = bin_edges[b_idx], bin_edges[b_idx + 1]
+            bin_traces.append(traces[:, t_start:t_end, :].mean(axis=1))
+
+        bin_stack = np.stack(bin_traces, axis=1)
+        feat_parts = list(bin_traces) + [
+            bin_stack.min(axis=1),
+            np.median(bin_stack, axis=1),
+            traces.mean(axis=1),
+            traces.std(axis=1),
+            spikes.mean(axis=1),
+        ]
+        features = np.concatenate(feat_parts, axis=1).astype(np.float32)
+
+        # Energy and firing metrics
+        spikes_per_window_neuron = spikes.sum(axis=1)
+        mean_spikes_per_window = float(spikes_per_window_neuron.sum(axis=1).mean())
+        duration_sec = (T * self.dt_ms) / 1000.0
+        mean_firing_rate_hz = float(mean_spikes_per_window / (N * duration_sec))
+
+        synops_per_window = spikes_per_window_neuron @ self.total_fanout
+        mean_synops_per_window = float(synops_per_window.mean())
+
+        total_spikes_per_neuron = spikes_per_window_neuron.sum(axis=0)
+        silent_fraction = float(np.mean(total_spikes_per_neuron == 0))
+        hyperactive_fraction = float(np.mean((spikes_per_window_neuron.mean(axis=0) / T) > 0.5))
+
+        runtime_sec = time.perf_counter() - t0
+        return ReservoirOutput(
+            features=features,
+            mean_spikes_per_window=mean_spikes_per_window,
+            mean_firing_rate_hz=mean_firing_rate_hz,
+            mean_synops_per_window=mean_synops_per_window,
+            silent_neuron_fraction=silent_fraction,
+            hyperactive_fraction=hyperactive_fraction,
+            runtime_sec=runtime_sec,
+            spike_raster=spikes if return_traces else None,
+            membrane_traces=v_hist if return_traces else None,
+            synaptic_traces=traces if return_traces else None,
+        )
+
+    # Aliases for backwards compatibility and standard deep learning idioms
+    run_numpy = run
+    forward = run
+\end{lstlisting}
+
+\subsection{\texttt{src/spiking/readout.py}}
+\begin{lstlisting}[language=Python]
+import time
+import numpy as np
+
+
+class BalancedRidgeReadout:
+    """Multi-class linear ridge classifier with closed-form balanced class weighting."""
+
+    def __init__(self, alpha=10.0):
+        self.alpha = float(alpha)
+        self.mean_ = None
+        self.std_ = None
+        self.coef_ = None
+        self.intercept_ = None
+        self.n_classes_ = 6
+
+    def fit(self, X, y):
+        N, D = X.shape
+        classes = np.unique(y)
+        K = len(classes)
+        self.n_classes_ = K
+
+        # Standardize features
+        self.mean_ = X.mean(axis=0, keepdims=True).astype(np.float32)
+        self.std_ = (X.std(axis=0, keepdims=True) + 1e-6).astype(np.float32)
+        Xs = ((X - self.mean_) / self.std_).astype(np.float64)
+
+        # Augment with bias column for intercept
+        X_aug = np.hstack([Xs, np.ones((N, 1), dtype=np.float64)])
+
+        # Targets in {-1, +1}
+        Y = np.full((N, K), -1.0, dtype=np.float64)
+        for idx, c in enumerate(classes):
+            Y[y == c, idx] = 1.0
+
+        # Inverse frequency weighting to balance classes
+        counts = np.bincount(y, minlength=K).astype(np.float64)
+        class_weights = N / (K * np.maximum(counts, 1.0))
+        sample_weights = class_weights[y]
+
+        # Normal equations: (X^T W X + alpha I) W_full = X^T W Y
+        WX = X_aug * sample_weights[:, None]
+        A = X_aug.T @ WX
+        reg = np.eye(D + 1, dtype=np.float64) * self.alpha
+        reg[-1, -1] = 0.0  # Do not penalize intercept
+        B_mat = WX.T @ Y
+
+        W_full = np.linalg.solve(A + reg, B_mat).astype(np.float32)
+        self.coef_ = W_full[:-1, :]
+        self.intercept_ = W_full[-1:, :]
+        return self
+
+    def decision_function(self, X):
+        Xs = (X - self.mean_) / self.std_
+        return Xs @ self.coef_ + self.intercept_
+
+    def predict(self, X):
+        scores = self.decision_function(X)
+        return np.argmax(scores, axis=1).astype(np.int64)
+
+
+class SpikingReservoirClassifier:
+    """End-to-end classifier pairing a spiking reservoir with a linear ridge readout."""
+
+    def __init__(self, reservoir, readout_alpha=10.0):
+        self.reservoir = reservoir
+        self.readout_alpha = float(readout_alpha)
+        self.clf = BalancedRidgeReadout(alpha=self.readout_alpha)
+        self.train_time_sec = 0.0
+        self.train_reservoir_output = None
+
+    def fit(self, X_train, y_train):
+        t0 = time.perf_counter()
+        res_out = self.reservoir.run(X_train, return_traces=False)
+        self.clf.fit(res_out.features, y_train)
+        self.train_time_sec = time.perf_counter() - t0
+        self.train_reservoir_output = res_out
+        return self
+
+    def predict(self, X_eval):
+        res_out = self.reservoir.run(X_eval, return_traces=False)
+        return self.clf.predict(res_out.features)
+
+    def predict_and_measure(self, X_eval, return_traces=False):
+        t0 = time.perf_counter()
+        res_out = self.reservoir.run(X_eval, return_traces=return_traces)
+        preds = self.clf.predict(res_out.features)
+        total_eval_sec = time.perf_counter() - t0
+        return preds, res_out, total_eval_sec
+
+    @property
+    def model_size_bytes(self):
+        res_bytes = (
+            self.reservoir.W_in.nbytes
+            + self.reservoir.W_rec.nbytes
+            + self.reservoir.tau_m.nbytes
+            + self.reservoir.bias.nbytes
+        )
+        readout_bytes = self.clf.coef_.nbytes + self.clf.intercept_.nbytes
+        return int(res_bytes + readout_bytes)
+\end{lstlisting}
+
+\subsection{\texttt{src/data/corruption.py}}
+\begin{lstlisting}[language=Python]
+import numpy as np
+
+
+def generate_intermittent_gap_masks(
+    n_windows,
+    window_length,
+    n_channels,
+    missing_fractions,
+    seed=202610,
+):
+    """Generate boolean masks for intermittent sensor dropout with varying gap lengths.
+
+    A contiguous block of length (window_length * fraction) is dropped across all channels
+    at a random start position within each window.
+    """
+    masks = {}
+    for frac in missing_fractions:
+        frac_key = round(float(frac), 2)
+        mask = np.ones((n_windows, window_length, n_channels), dtype=bool)
+        gap_len = int(round(window_length * frac_key))
+
+        if gap_len > 0:
+            rng = np.random.default_rng(seed + int(frac_key * 1000))
+            max_start = window_length - gap_len
+            starts = rng.integers(0, max_start + 1, size=n_windows)
+            for w in range(n_windows):
+                s = starts[w]
+                mask[w, s : s + gap_len, :] = False
+
+        masks[frac_key] = mask
+    return masks
+
+
+def generate_channel_loss_masks(n_windows, window_length, channel_names):
+    """Generate boolean masks for complete failure of a single sensor axis."""
+    n_channels = len(channel_names)
+    masks = {}
+    for ch_idx, ch_name in enumerate(channel_names):
+        mask = np.ones((n_windows, window_length, n_channels), dtype=bool)
+        mask[:, :, ch_idx] = False
+        masks[ch_name] = mask
+    return masks
+
+
+def apply_corruption_mask(X_standardized, mask):
+    """Zero-out corrupted sensor readings (representing mean imputation after zero-mean scaling)."""
+    return np.where(mask, X_standardized, 0.0).astype(np.float32)
+\end{lstlisting}
+
+\subsection{\texttt{scripts/run\_experiments.py}}
+\begin{lstlisting}[language=Python]
+import json
+from pathlib import Path
+import sys
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from src.baselines.esn_baseline import LeakyESNClassifier
+from src.baselines.feature_baseline import WindowFeatureClassifier
+from src.data.corruption import (
+    apply_corruption_mask,
+    generate_channel_loss_masks,
+    generate_intermittent_gap_masks,
+)
+from src.data.dataset import build_har_splits
+from src.evaluation.metrics import compute_classification_metrics
+from src.spiking.lif_reservoir import SpikingLIFReservoir
+from src.spiking.readout import SpikingReservoirClassifier
+
+
+def evaluate_condition_set(clf, X_dict, y_true, activity_names, is_spiking=False):
+    """Evaluate a trained model across a dictionary of corrupted input sets."""
+    metrics_by_key = {}
+    for key, X_eval in X_dict.items():
+        if is_spiking:
+            preds, r_out, eval_sec = clf.predict_and_measure(X_eval)
+            m = compute_classification_metrics(y_true, preds, activity_names)
+            m.update(
+                {
+                    "eval_time_sec": eval_sec,
+                    "mean_spikes_per_window": r_out.mean_spikes_per_window,
+                    "mean_firing_rate_hz": r_out.mean_firing_rate_hz,
+                    "mean_synops_per_window": r_out.mean_synops_per_window,
+                }
+            )
+        else:
+            preds, eval_sec = clf.predict_and_measure(X_eval)
+            m = compute_classification_metrics(y_true, preds, activity_names)
+            m["eval_time_sec"] = eval_sec
+        metrics_by_key[key] = m
+    return metrics_by_key
+
+
+def main():
+    with open(ROOT / "configs" / "config.yaml") as f:
+        cfg = yaml.safe_load(f)
+
+    splits = build_har_splits(
+        raw_dir=ROOT / cfg["data"]["raw_dir"],
+        include_total_acc=cfg["data"]["include_total_acc"],
+        val_participant_count=cfg["data"]["val_participant_count"],
+    )
+    res_cfg = cfg["reservoir"]
+    seeds = cfg["seeds"]
+    fracs = cfg["corruption"]["intermittent_fractions"]
+
+    # Load validated hyperparameter configurations
+    tuning_path = ROOT / "results" / "tuning_results.json"
+    if tuning_path.exists():
+        with open(tuning_path) as f:
+            tuned = json.load(f)
+        hom_tau = tuned["selected_homogeneous"]["tau_ms"]
+        hom_alpha = tuned["selected_homogeneous"]["readout_alpha"]
+        het_tau = tuned["selected_heterogeneous"]["tau_triplet_ms"]
+        het_alpha = tuned["selected_heterogeneous"]["readout_alpha"]
+    else:
+        hom_tau, hom_alpha = 80.0, 5.0
+        het_tau, het_alpha = [40.0, 160.0, 640.0], 5.0
+
+    n_test, window_len, n_channels = splits.X_test.shape
+    intermittent_masks = generate_intermittent_gap_masks(
+        n_windows=n_test,
+        window_length=window_len,
+        n_channels=n_channels,
+        missing_fractions=fracs,
+        seed=cfg["corruption"]["mask_seed"],
+    )
+    channel_masks = generate_channel_loss_masks(
+        n_windows=n_test,
+        window_length=window_len,
+        channel_names=splits.channel_names,
+    )
+
+    X_test_intermittent = {
+        f"{f:.2f}": apply_corruption_mask(splits.X_test, intermittent_masks[round(f, 2)])
+        for f in fracs
+    }
+    X_test_channel = {
+        ch: apply_corruption_mask(splits.X_test, channel_masks[ch])
+        for ch in splits.channel_names
+    }
+
+    results = {
+        "seeds": seeds,
+        "intermittent_fractions": [f"{f:.2f}" for f in fracs],
+        "channel_names": splits.channel_names,
+        "activity_names": splits.activity_names,
+        "selected_hyperparameters": {
+            "homogeneous_tau_ms": hom_tau,
+            "homogeneous_readout_alpha": hom_alpha,
+            "heterogeneous_tau_triplet_ms": het_tau,
+            "heterogeneous_readout_alpha": het_alpha,
+        },
+        "models": {
+            "Heterogeneous LIF": {"seeds": []},
+            "Homogeneous LIF": {"seeds": []},
+            "Non-Spiking ESN": {"seeds": []},
+            "Feature Classifier": {"seeds": []},
+        },
+    }
+
+    common_res_kwargs = {
+        "n_inputs": n_channels,
+        "n_neurons": res_cfg["n_neurons"],
+        "dt_ms": cfg["data"]["dt_ms"],
+        "p_rec": res_cfg["p_rec"],
+        "excitatory_fraction": res_cfg["excitatory_fraction"],
+        "spectral_radius": res_cfg["spectral_radius"],
+        "input_scale": res_cfg["input_scale"],
+        "v_th": res_cfg["v_th"],
+        "bias_current": res_cfg["bias_current"],
+        "n_temporal_bins": res_cfg["n_temporal_bins"],
+    }
+
+    for seed in seeds:
+        print(f"\n--- Running Seed {seed} ---")
+
+        # 1. Instantiate models
+        res_het = SpikingLIFReservoir(
+            tau_mode="heterogeneous",
+            tau_values_ms=het_tau,
+            seed=seed,
+            **common_res_kwargs,
+        )
+        clf_het = SpikingReservoirClassifier(res_het, readout_alpha=het_alpha).fit(
+            splits.X_train_full, splits.y_train_full
+        )
+
+        res_hom = SpikingLIFReservoir(
+            tau_mode="homogeneous",
+            tau_values_ms=hom_tau,
+            seed=seed,
+            **common_res_kwargs,
+        )
+        clf_hom = SpikingReservoirClassifier(res_hom, readout_alpha=hom_alpha).fit(
+            splits.X_train_full, splits.y_train_full
+        )
+
+        clf_esn = LeakyESNClassifier(
+            n_inputs=n_channels,
+            n_neurons=res_cfg["n_neurons"],
+            tau_ms=hom_tau,
+            dt_ms=cfg["data"]["dt_ms"],
+            p_rec=res_cfg["p_rec"],
+            spectral_radius=res_cfg["spectral_radius"],
+            input_scale=res_cfg["input_scale"],
+            n_temporal_bins=res_cfg["n_temporal_bins"],
+            readout_alpha=hom_alpha,
+            seed=seed,
+        ).fit(splits.X_train_full, splits.y_train_full)
+
+        clf_feat = WindowFeatureClassifier(alpha=10.0, seed=seed).fit(
+            splits.X_train_full, splits.y_train_full
+        )
+
+        model_roster = [
+            ("Heterogeneous LIF", clf_het, True),
+            ("Homogeneous LIF", clf_hom, True),
+            ("Non-Spiking ESN", clf_esn, False),
+            ("Feature Classifier", clf_feat, False),
+        ]
+
+        # 2. Evaluate each model under intermittent gaps and channel loss
+        for model_name, model_obj, is_spk in model_roster:
+            seed_entry = {
+                "seed": seed,
+                "train_time_sec": model_obj.train_time_sec,
+                "model_size_bytes": model_obj.model_size_bytes,
+                "intermittent": evaluate_condition_set(
+                    model_obj, X_test_intermittent, splits.y_test, splits.activity_names, is_spiking=is_spk
+                ),
+                "channel_loss": evaluate_condition_set(
+                    model_obj, X_test_channel, splits.y_test, splits.activity_names, is_spiking=is_spk
+                ),
+            }
+            results["models"][model_name]["seeds"].append(seed_entry)
+            print(
+                f"  {model_name:18s} | "
+                f"clean: {seed_entry['intermittent']['0.00']['macro_f1']:.4f} | "
+                f"20% gap: {seed_entry['intermittent']['0.20']['macro_f1']:.4f} | "
+                f"30% gap: {seed_entry['intermittent']['0.30']['macro_f1']:.4f}"
+            )
+
+    out_dir = ROOT / "results"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    with open(out_dir / "experiment_results.json", "w") as f:
+        json.dump(results, f, indent=2)
+
+
+if __name__ == "__main__":
+    main()
+\end{lstlisting}
+
+\end{document}
