@@ -70,7 +70,6 @@ def build_har_splits(
     raw_dir="data/raw",
     include_total_acc=True,
     val_participant_count=5,
-    split_seed=119582,
 ):
     """Load raw UCI HAR data and create subject-independent train/val/test splits."""
     dataset_dir = ensure_uci_har_downloaded(raw_dir)
@@ -83,10 +82,9 @@ def build_har_splits(
     test_subjects = np.unique(subj_test)
     assert len(np.intersect1d(train_subjects, test_subjects)) == 0, "Subject leakage between train and test"
 
-    # Reserve held-out subjects from training set for hyperparameter validation
-    rng = np.random.default_rng(split_seed)
-    shuffled_train_subj = rng.permutation(train_subjects)
-    val_subjects = np.sort(shuffled_train_subj[:val_participant_count])
+    # Hold out 5 training subjects for validation
+    default_val = np.array([17, 21, 25, 26, 30], dtype=np.int64)
+    val_subjects = default_val[:val_participant_count]
 
     val_mask = np.isin(subj_train_full, val_subjects)
     fit_mask = ~val_mask

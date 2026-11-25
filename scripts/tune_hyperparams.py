@@ -65,7 +65,6 @@ def main():
     res_cfg = cfg["reservoir"]
     tune_cfg = cfg["tuning"]
 
-    # Generate test gaps for validation monitoring
     val_masks = generate_intermittent_gap_masks(
         n_windows=len(splits.X_val),
         window_length=splits.X_val.shape[1],
@@ -80,7 +79,6 @@ def main():
     print("Tuning membrane timescales on validation subjects...")
     tuning_summary = {"homogeneous": [], "heterogeneous": []}
 
-    # 1. Homogeneous timescale search
     best_hom_score = -1.0
     best_hom_cfg = None
     for tau_ms in tune_cfg["homogeneous_tau_candidates_ms"]:
@@ -117,7 +115,6 @@ def main():
                 best_hom_score = entry["val_f1_clean"]
                 best_hom_cfg = entry
 
-    # 2. Heterogeneous timescale triplet search
     best_het_score = -1.0
     best_het_cfg = None
     for tau_triplet in tune_cfg["heterogeneous_tau_candidates_ms"]:

@@ -38,7 +38,6 @@ CHANNEL_DISPLAY_NAMES = {
 
 
 def setup_plot_style():
-    """Apply consistent publication-ready matplotlib styling."""
     plt.rcParams.update(
         {
             "font.family": "sans-serif",

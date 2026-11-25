@@ -56,7 +56,6 @@ def main():
     seeds = cfg["seeds"]
     fracs = cfg["corruption"]["intermittent_fractions"]
 
-    # Load validated hyperparameter configurations
     tuning_path = ROOT / "results" / "tuning_results.json"
     if tuning_path.exists():
         with open(tuning_path) as f:
@@ -127,7 +126,6 @@ def main():
     for seed in seeds:
         print(f"\n--- Running Seed {seed} ---")
 
-        # 1. Instantiate models
         res_het = SpikingLIFReservoir(
             tau_mode="heterogeneous",
             tau_values_ms=het_tau,
@@ -172,7 +170,6 @@ def main():
             ("Feature Classifier", clf_feat, False),
         ]
 
-        # 2. Evaluate each model under intermittent gaps and channel loss
         for model_name, model_obj, is_spk in model_roster:
             seed_entry = {
                 "seed": seed,
