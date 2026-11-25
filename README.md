@@ -10,7 +10,7 @@ Code for our Brain-Inspired Computing project testing whether heterogeneous memb
 - `src/evaluation/` - Accuracy/Macro-F1 metrics and matplotlib plotting functions
 - `scripts/` - Scripts to run data prep, runtime check, validation tuning, main experiments, and plots
 - `results/` - Saved JSON experiment logs and generated plots
-- `paper/` - LaTeX source (`paper/main.tex`), bibliography (`paper/references.bib`), figures, and compiled term paper PDF
+- `paper/` - Original and revised LaTeX paper sources, bibliography, figures, and compiled PDFs
 
 ## Setup and Running
 
@@ -34,11 +34,11 @@ The first script downloads the official UCI HAR dataset archive into `data/raw/`
 
 ## Viewing and Compiling the Paper in VS Code
 
-To edit `paper/main.tex` with an Overleaf-style side-by-side live PDF preview in VS Code:
+To edit either paper source with an Overleaf-style side-by-side live PDF preview in VS Code:
 
 1. Install the **LaTeX Workshop** extension (`James-Yu.latex-workshop`) from the VS Code Extensions marketplace (or run `code --install-extension James-Yu.latex-workshop`).
 2. Install the lightweight `tectonic` LaTeX engine using the method for your operating system, and make sure the `tectonic` command is available on `PATH`.
-3. Open `paper/main.tex` in VS Code and click the **View LaTeX PDF** icon in the top-right corner of the editor (or press `Cmd + Option + V` on macOS / `Ctrl + Alt + V` on Windows/Linux). Saving the file will automatically recompile and refresh the side-by-side PDF preview.
+3. Open `paper/main.tex` or `paper/main_revised.tex` in VS Code and click the **View LaTeX PDF** icon in the top-right corner of the editor (or press `Cmd + Option + V` on macOS / `Ctrl + Alt + V` on Windows/Linux). Saving the file will automatically recompile and refresh the side-by-side PDF preview.
 
 ## Summary of Results (5 Seeds)
 

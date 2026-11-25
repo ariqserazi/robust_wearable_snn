@@ -214,4 +214,3 @@ class SpikingLIFReservoir:
             membrane_traces=v_hist if return_traces else None,
             synaptic_traces=traces if return_traces else None,
         )
-
