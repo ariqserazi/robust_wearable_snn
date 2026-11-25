@@ -114,7 +114,7 @@ where $\odot$ represents elementwise multiplication and $\mathbf{1}[\cdot]$ is t
 \subsection{Dataset and Participant Splits}
 We conducted all experiments on the raw inertial signals from the UCI Human Activity Recognition dataset~\cite{anguita2013har}. The dataset records 30 volunteers performing six activities (walking, walking upstairs, walking downstairs, sitting, standing, and lying down) while wearing a waist-mounted smartphone sampling at 50~Hz. Rather than using the pre-extracted 561-feature vectors distributed with the benchmark, we trained and tested directly on the nine raw time-series channels: three-axis body linear acceleration, three-axis body angular velocity (gyroscope), and three-axis total acceleration. Each segmented window contains $T = 128$ time steps ($\Delta t = 20$~ms, or 2.56~seconds per window).
 
-To prevent subject leakage, we preserved the official participant-level split of 21 training subjects (7,352 windows) and 9 test subjects (2,947 windows). For hyperparameter tuning, we used random seed 42 to hold out 5 of the 21 training subjects as a subject-independent validation set (1,960 validation windows and 5,392 fitting windows). Each channel was standardized to zero mean and unit variance using statistics computed exclusively from the active training split (the 5,392 fitting windows during tuning, and the full 7,352 training windows during final evaluation). Test subjects were never used during normalization or hyperparameter selection.
+To prevent subject leakage, we preserved the official participant-level split of 21 training subjects (7,352 windows) and 9 test subjects (2,947 windows). For hyperparameter tuning, we randomly held out 5 of the 21 training subjects as a subject-independent validation set (1,960 validation windows and 5,392 fitting windows). Each channel was standardized to zero mean and unit variance using statistics computed exclusively from the active training split (the 5,392 fitting windows during tuning, and the full 7,352 training windows during final evaluation). Test subjects were never used during normalization or hyperparameter selection.
 
 \subsection{Spiking Reservoir and Readout}
 Because biological sensory pathways separate positive and negative deflections into distinct ON and OFF channels, we encoded each standardized sensor axis $X$ into three components: its signed value $X$, rectified positive part $\max(0, X)$, and rectified negative magnitude $\max(0, -X)$, producing $9 \times 3 = 27$ input dimensions at each time step. Both the homogeneous and heterogeneous spiking reservoirs contained $N = 128$ LIF neurons with sparse recurrent connectivity ($p_{\text{rec}} = 0.15$ and zero self-connections). To respect Dale's principle, 80\% of the neurons were assigned excitatory ($+1$) outgoing weights and 20\% inhibitory ($-1$) outgoing weights, drawn from a half-normal distribution and rescaled to a spectral radius of 0.90. Feedforward weights $\mathbf{W}_{\text{in}}$ were drawn from $\mathcal{N}(0, 0.65^2 / 27)$, tonic biases were sampled uniformly from $[0.04, 0.15]$ to keep neurons near threshold, and membrane state buffers were initialized to zero at the start of each window.
@@ -135,10 +135,25 @@ Hyperparameters were selected using clean validation macro-F1 at seed 0. We swep
 \subsection{Sensor Dropout Protocols}
 We tested trained models on the 2,947 test windows under two types of sensor corruption without retraining or providing a missingness mask to the readout:
 \begin{itemize}
-  \item \textbf{Contiguous All-Channel Gaps:} In each test window, a single contiguous block of length $\lfloor 128 \times f \rceil$ was zeroed out across all nine channels simultaneously at a uniformly sampled start index, where $f \in \{0.0, 0.10, 0.20, 0.30, 0.40\}$ corresponded to 0, 13, 26, 38, and 51 missing samples (up to 1.02~seconds of signal loss). Because channels were zero-mean standardized, setting dropped entries to zero is equivalent to mean imputation. Using mask seed 202610, the same randomly positioned dropout masks were applied across all models and seeds.
+  \item \textbf{Contiguous All-Channel Gaps:} In each test window, a single contiguous block of length $\lfloor 128 \times f \rceil$ was zeroed out across all nine channels simultaneously at a uniformly sampled start index, where $f \in \{0.0, 0.10, 0.20, 0.30, 0.40\}$ corresponded to 0, 13, 26, 38, and 51 missing samples (up to 1.02~seconds of signal loss). Because channels were zero-mean standardized, setting dropped entries to zero is equivalent to mean imputation. To ensure a fair comparison, the same randomly positioned dropout masks were applied across all models and seeds.
   \item \textbf{Single-Channel Dropout:} One of the nine inertial channels was zeroed out for the entire 128-step window while the remaining eight channels remained intact, repeated independently for each of the nine axes.
 \end{itemize}
-We ran five reservoir initializations (seeds 0--4) and report both overall classification accuracy and macro-averaged F1 across the six activity classes (mean $\pm$ population standard deviation across seeds).
+We ran five reservoir initializations (seeds 0--4) and report both overall classification accuracy and macro-averaged F1 across the six activity classes (mean $\pm$ population standard deviation across seeds). Figure~\ref{fig:dynamics} illustrates a representative 2.56~s walking window from the dataset under a 30\% contiguous sensor dropout, alongside the exponential decay curves, spike raster, and sub-population traces of the heterogeneous reservoir.
+
+\begin{figure}[htbp]
+\centering
+\IfFileExists{results/figures/walking_gap_demo.png}{%
+  \includegraphics[width=0.96\linewidth]{results/figures/walking_gap_demo.png}%
+}{%
+  \IfFileExists{figures/walking_gap_demo.png}{%
+    \includegraphics[width=0.96\linewidth]{figures/walking_gap_demo.png}%
+  }{%
+    \includegraphics[width=0.96\linewidth]{walking_gap_demo.png}%
+  }%
+}
+\caption{Multi-timescale reservoir dynamics on a walking test window with a 30\% contiguous gap (shaded red): analytical exponential decay curves (top left), corrupted tri-axial inertial waveforms (top right), timescale-sorted spike raster (bottom left), and normalized fast, medium, and slow population traces bridging the dropout interval (bottom right).}
+\label{fig:dynamics}
+\end{figure}
 
 \section{Results and Discussion}
 Table~\ref{tab:scores} summarizes test macro-F1 across all five contiguous gap levels. On clean test windows (0\% gap) and minor 10\% dropouts, the homogeneous 80~ms LIF reservoir achieved the highest score (93.92\% and 93.16\%), outperforming the heterogeneous reservoir by 0.91 and 0.79 percentage points, respectively. However, as the dropout gap widened to 20\%, 30\%, and 40\% of the window, the ranking reversed: heterogeneous LIF took the lead at 20\% (90.46\% versus 90.11\%) and opened a clear margin at 30\% ($+2.60$ percentage points, 85.96\% versus 83.36\%) and 40\% ($+3.86$ points, 78.51\% versus 74.65\%). Both spiking reservoirs degraded much more gracefully than the non-spiking leaky ESN (which fell to 59.61\% at a 40\% gap) and the statistical feature classifier (which collapsed to 45.26\%).
@@ -161,7 +176,7 @@ Nominal Gap & Het LIF & Hom LIF & Non-Spiking ESN & Feature Classifier \\
 \end{table}
 
 \subsection{Contiguous Sensor Gaps}
-The trade-off between clean accuracy and large-gap robustness makes intuitive sense when considering how timescales allocate reservoir capacity. When sensor readings arrive without interruption, an 80~ms time constant (4 time steps) is well matched to the cadence of human gait and posture transitions, so dedicating all 128 neurons to that sweet spot gives the readout a slightly sharper representation on clean data. Once a 30\% or 40\% block of the signal disappears (0.76 to 1.02~seconds of zeros), however, an 80~ms trace decays by $\exp(-1020/80) \approx 3 \times 10^{-6}$ before the gap ends, wiping out pre-gap state. In the heterogeneous reservoir, the slow sub-population ($\tau \approx 640$~ms) retains roughly $\exp(-1020/640) \approx 20\%$ of its pre-gap trace across a full one-second blackout, bridging the missing interval while the fast 40~ms neurons re-lock onto the signal as soon as readings resume.
+The trade-off between clean accuracy and large-gap robustness makes intuitive sense when considering how timescales allocate reservoir capacity. When sensor readings arrive without interruption, an 80~ms time constant (4 time steps) is well matched to the cadence of human gait and posture transitions, so dedicating all 128 neurons to that sweet spot gives the readout a slightly sharper representation on clean data. Once a 30\% or 40\% block of the signal disappears (0.76 to 1.02~seconds of zeros), however, an 80~ms trace decays by $\exp(-1020/80) \approx 3 \times 10^{-6}$ before the gap ends, wiping out pre-gap state. In the heterogeneous reservoir, the slow sub-population ($\tau \approx 640$~ms) retains roughly $\exp(-1020/640) \approx 20\%$ of its pre-gap trace across a full one-second blackout, bridging the missing interval while the fast 40~ms neurons re-lock onto the signal as soon as readings resume. As illustrated earlier in Figure~\ref{fig:dynamics}, the slow trace remains active across the dropout window while fast and medium traces decay to zero.
 
 \begin{figure}[htbp]
 \centering
@@ -206,10 +221,40 @@ Breaking performance down by activity class at a 30\% gap (Figure~\ref{fig:paire
 \end{figure}
 
 \subsection{Single-Channel Dropout}
-When an entire sensor channel was zeroed out from $t = 1$ to $t = 128$ rather than dropping all channels for a brief interval, timescale heterogeneity did not help. Averaged across the nine single-channel loss conditions, the non-spiking ESN scored highest at 86.05\% macro-F1, followed closely by homogeneous LIF at 85.96\% and heterogeneous LIF at 85.27\%. Impact varied sharply depending on which physical axis was lost: removing the vertical total acceleration channel ($\text{total\_acc\_x}$) dropped heterogeneous LIF accuracy to 71.77\% because gravity orientation is essential for separating sitting, standing, and lying down, whereas removing $\text{body\_gyro\_x}$ left accuracy at 91.94\%. This contrast highlights what multi-timescale memory actually does: slow time constants can carry temporal context forward across a temporary gap in time, but they cannot reconstruct a spatial axis that is absent for the entire window.
+When an entire sensor channel was zeroed out from $t = 1$ to $t = 128$ rather than dropping all channels for a brief interval, timescale heterogeneity did not help. Averaged across the nine single-channel loss conditions, the non-spiking ESN scored highest at 86.05\% macro-F1, followed closely by homogeneous LIF at 85.96\% and heterogeneous LIF at 85.27\%. Impact varied sharply depending on which physical axis was lost: removing the vertical total acceleration channel ($\text{total\_acc\_x}$) dropped heterogeneous LIF accuracy to 71.77\% because gravity orientation is essential for separating sitting, standing, and lying down, whereas removing $\text{body\_gyro\_x}$ left accuracy at 91.94\%. This contrast (Figure~\ref{fig:channelloss}) highlights what multi-timescale memory actually does: slow time constants can carry temporal context forward across a temporary gap in time, but they cannot reconstruct a spatial axis that is absent for the entire window.
+
+\begin{figure}[htbp]
+\centering
+\IfFileExists{results/figures/channel_loss.png}{%
+  \includegraphics[width=0.92\linewidth]{results/figures/channel_loss.png}%
+}{%
+  \IfFileExists{figures/channel_loss.png}{%
+    \includegraphics[width=0.92\linewidth]{figures/channel_loss.png}%
+  }{%
+    \includegraphics[width=0.92\linewidth]{channel_loss.png}%
+  }%
+}
+\caption{Test macro-F1 when each individual inertial axis is dropped for the entire 128-step window, along with the nine-channel mean.}
+\label{fig:channelloss}
+\end{figure}
 
 \subsection{Spike Activity and Runtime}
-As shown in Table~\ref{tab:cost}, the heterogeneous reservoir emitted an average of 938.5 spikes per clean window ($5.73$~Hz mean firing rate), a 30.4\% reduction compared to 1,348.7 spikes per window ($8.23$~Hz) for the homogeneous 80~ms reservoir. Because slow neurons ($640$~ms) have a smaller input gain $g_i$ and integrate more gradually, they fire more sparsely than 80~ms units. In our CPU implementation, however, fewer spikes did not translate into faster wall-clock execution (0.474~s versus 0.378~s across the 2,947 test windows), because our NumPy loop updates dense state vectors and continuous synaptic traces at every time step regardless of whether a neuron spiked. Realizing energy or latency reductions from that 30.4\% lower spike rate would require event-driven neuromorphic hardware~\cite{li2023efficient} and purely spike-triggered synaptic updates.
+As shown in Table~\ref{tab:cost}, the heterogeneous reservoir emitted an average of 938.5 spikes per clean window ($5.73$~Hz mean firing rate), a 30.4\% reduction compared to 1,348.7 spikes per window ($8.23$~Hz) for the homogeneous 80~ms reservoir. Because slow neurons ($640$~ms) have a smaller input gain $g_i$ and integrate more gradually, they fire more sparsely than 80~ms units. In our CPU implementation, however, fewer spikes did not translate into faster wall-clock execution (0.474~s versus 0.378~s across the 2,947 test windows), because our NumPy loop updates dense state vectors and continuous synaptic traces at every time step regardless of whether a neuron spiked. Realizing energy or latency reductions from that 30.4\% lower spike rate and corresponding reduction in estimated synaptic operations (Figure~\ref{fig:spikecost}) would require event-driven neuromorphic hardware~\cite{li2023efficient} and purely spike-triggered synaptic updates.
+
+\begin{figure}[htbp]
+\centering
+\IfFileExists{results/figures/spike_cost.png}{%
+  \includegraphics[width=0.92\linewidth]{results/figures/spike_cost.png}%
+}{%
+  \IfFileExists{figures/spike_cost.png}{%
+    \includegraphics[width=0.92\linewidth]{figures/spike_cost.png}%
+  }{%
+    \includegraphics[width=0.92\linewidth]{spike_cost.png}%
+  }%
+}
+\caption{Mean spike count per window across missing-data fractions (left) and estimated synaptic operations (SynOps) versus macro-F1 at a 30\% contiguous gap across seeds (right).}
+\label{fig:spikecost}
+\end{figure}
 
 \begin{table}[htbp]
 \centering
@@ -232,6 +277,23 @@ Several practical limitations of our setup point to clear follow-up experiments.
 
 \section{Conclusions}
 In this study, we evaluated whether heterogeneous membrane time constants improve wearable activity recognition in a fixed spiking LIF reservoir when sensor data is missing. Across five paired random seeds on raw UCI HAR inertial recordings, partitioning the reservoir into fast (40~ms), medium (160~ms), and slow (640~ms) subpopulations improved macro-F1 under severe contiguous all-channel dropouts, reaching 85.96\% at a 30\% gap and 78.51\% at a 40\% gap compared to 83.36\% and 74.65\% for a homogeneous 80~ms LIF reservoir and 59.61\% for a non-spiking ESN. At the same time, the homogeneous reservoir remained slightly stronger on clean signals (93.92\% versus 93.01\%), and timescale diversity did not mitigate full-window single-channel loss. Overall, multi-timescale spiking dynamics provide a simple, effective mechanism for bridging temporary sensor blackouts while reducing mean spike counts by 30.4\%.
+
+\section*{Glossary}
+\begin{description}
+  \item[Leaky Integrate-and-Fire (LIF) Neuron:] A spiking neuron model that integrates incoming synaptic current over time with passive exponential voltage decay and emits a discrete binary spike when its membrane potential crosses a threshold $v_{\text{th}}$.
+  \item[Membrane Time Constant ($\tau_i$):] The characteristic decay timescale (in milliseconds) governing how quickly neuron $i$'s membrane voltage and low-pass synaptic trace relax toward rest; smaller values track fast transients while larger values preserve longer-term temporal context.
+  \item[Discrete Retention Factor ($\alpha_i$):] The per-step decay multiplier $\alpha_i = \exp(-\Delta t / \tau_i)$ determining the fraction of previous membrane potential and synaptic trace retained across a single $\Delta t = 20$~ms simulation step.
+  \item[Temporal Heterogeneity:] Distributing membrane time constants across multiple timescales within the same recurrent population (fast 40~ms, medium 160~ms, and slow 640~ms sub-populations with log-normal jitter) rather than assigning a single homogeneous value to all units.
+  \item[Reservoir Computing:] A recurrent neural network paradigm in which feedforward and recurrent weights remain fixed after random initialization and only a linear readout layer is trained on summaries of the internal state trajectory.
+  \item[Echo State Network (ESN):] A non-spiking continuous-rate reservoir baseline whose units apply a leaky $\tanh$ activation function rather than threshold spiking.
+  \item[Dale's Principle:] A neurobiological constraint requiring each neuron's outgoing projections to be either exclusively excitatory ($+1$ sign, 80\% of reservoir neurons) or exclusively inhibitory ($-1$ sign, 20\% of reservoir neurons).
+  \item[Spectral Radius ($\rho$):] The largest absolute eigenvalue of the recurrent weight matrix $\mathbf{W}_{\text{rec}}$ (scaled to $\rho = 0.90$ in our models), which regulates recurrent amplification and memory stability.
+  \item[Reset-by-Subtraction (Soft Reset):] Subtracting the firing threshold ($v_{\text{th}} = 1.0$) from the membrane potential after a spike rather than clamping the voltage to zero, preserving residual suprathreshold charge during strong input drive.
+  \item[Synaptic Trace ($\mathbf{r}_t$):] An exponentially low-pass filtered record of recent spike activity and subthreshold membrane potential used both for recurrent synaptic transmission and for temporal bin feature pooling.
+  \item[ON/OFF Sensory Channel Encoding:] Splitting each standardized inertial channel $X$ into three components---signed linear value $X$, rectified positive deflection $\max(0, X)$, and rectified negative magnitude $\max(0, -X)$---to provide non-negative push-pull drive.
+  \item[Macro-Averaged F1 (Macro-F1):] The unweighted mean of per-class $F_1$ scores across all six human activity categories, weighting each activity equally regardless of class frequency.
+  \item[Synaptic Operations (SynOps):] A proxy for event-driven neuromorphic compute cost, computed by multiplying each neuron's spike count per window by its outgoing recurrent and readout fan-out.
+\end{description}
 
 \section*{Acknowledgments}
 We thank the creators of the UCI Human Activity Recognition dataset for making the raw inertial recordings publicly available, and Prof.~Konstantinos Michmizos for guidance throughout CS~525 Brain-Inspired Computing.
@@ -312,7 +374,7 @@ import numpy as np
 
 
 def encode_sensory_inputs(X):
-    """Split sensory signals into linear, positive (ON), and negative (OFF) channels."""
+    """Split each channel into linear, positive (ON), and negative (OFF) components."""
     pos = np.maximum(0.0, X)
     neg = np.maximum(0.0, -X)
     return np.concatenate([X, pos, neg], axis=-1).astype(np.float32)
@@ -333,11 +395,7 @@ class ReservoirOutput:
 
 
 class SpikingLIFReservoir:
-    """Recurrent Leaky Integrate-and-Fire (LIF) reservoir with heterogeneous or homogeneous time constants.
-
-    Neurons follow discrete-time LIF dynamics with reset-by-subtraction and
-    exponential low-pass filtered synaptic traces for readout feature extraction.
-    """
+    """Fixed recurrent LIF reservoir with homogeneous or heterogeneous membrane time constants."""
 
     def __init__(
         self,
@@ -370,24 +428,22 @@ class SpikingLIFReservoir:
         self.n_temporal_bins = int(n_temporal_bins)
         self.seed = int(seed)
 
-        # Separate RNG streams for structural connectivity vs timescale dispersion
+        # Keep connectivity RNG separate from tau sampling so paired runs share the same graph
         conn_rng = np.random.default_rng(self.seed * 10007 + 42)
 
-        # Feedforward input projections
         self.W_in = conn_rng.normal(
             0.0,
             self.input_scale / np.sqrt(self.n_encoded_inputs),
             size=(self.n_encoded_inputs, self.n_neurons),
         ).astype(np.float32)
 
-        # Dale's principle: partition neurons into excitatory and inhibitory populations
+        # Dale's principle: 80% excitatory (+1), 20% inhibitory (-1)
         n_exc = int(round(self.n_neurons * self.excitatory_fraction))
         signs = np.ones(self.n_neurons, dtype=np.float32)
         signs[n_exc:] = -1.0
         conn_rng.shuffle(signs)
         self.neuron_signs = signs
 
-        # Sparse recurrent connectivity with zero autapses
         mask_rec = conn_rng.random((self.n_neurons, self.n_neurons)) < self.p_rec
         np.fill_diagonal(mask_rec, False)
 
@@ -396,24 +452,19 @@ class SpikingLIFReservoir:
         ).astype(np.float32)
         W_rec = (self.neuron_signs[:, None] * (raw_weights * mask_rec)).astype(np.float32)
 
-        # Normalize recurrent weight matrix to desired spectral radius
         eigvals = np.linalg.eigvals(W_rec)
         max_eig = float(np.max(np.abs(eigvals))) + 1e-8
         self.W_rec = (W_rec * (self.spectral_radius / max_eig)).astype(np.float32)
 
-        # Synaptic fan-out for estimating neuromorphic energy (SynOps)
         self.recurrent_fanout = mask_rec.sum(axis=1).astype(np.float32)
-        self.total_fanout = self.recurrent_fanout + 6.0  # Recurrent post-synaptic targets + readout projections
+        self.total_fanout = self.recurrent_fanout + 6.0
 
-        # Baseline tonic bias current to keep neurons near firing threshold
         self.bias = conn_rng.uniform(0.04, self.bias_current, size=(1, self.n_neurons)).astype(np.float32)
 
-        # Membrane time constants and decay factor alpha = exp(-dt / tau)
         self.tau_m = self._build_tau_vector()
         self.alpha = np.exp(-self.dt_ms / self.tau_m).astype(np.float32)
 
     def _build_tau_vector(self):
-        """Construct the membrane time constant vector tau_m across reservoir neurons."""
         if self.tau_mode == "homogeneous":
             if isinstance(self.tau_values_ms, (list, tuple, np.ndarray)):
                 tau_val = float(self.tau_values_ms[0])
@@ -422,7 +473,6 @@ class SpikingLIFReservoir:
             return np.full(self.n_neurons, tau_val, dtype=np.float32)
 
         if self.tau_mode == "heterogeneous":
-            # Three sub-populations (fast, medium, slow) with log-normal dispersion
             tau_fast, tau_med, tau_slow = [float(x) for x in self.tau_values_ms[:3]]
             tau_rng = np.random.default_rng(self.seed * 99991 + 7)
             n_third = self.n_neurons // 3
@@ -438,16 +488,13 @@ class SpikingLIFReservoir:
         raise ValueError(f"Unknown tau_mode: {self.tau_mode}")
 
     def run(self, X, return_traces=False):
-        """Simulate reservoir dynamics over batch X with shape (batch_size, time_steps, n_inputs)."""
         t0 = time.perf_counter()
         B, T, _ = X.shape
         N = self.n_neurons
 
-        # Feedforward input currents: (B, T, N)
         X_enc = encode_sensory_inputs(X)
         I_ff = np.einsum("btc,cn->btn", X_enc, self.W_in, optimize=True) + self.bias
 
-        # State buffers
         v = np.zeros((B, N), dtype=np.float32)
         r = np.zeros((B, N), dtype=np.float32)
         spikes = np.zeros((B, T, N), dtype=np.float32)
@@ -456,7 +503,6 @@ class SpikingLIFReservoir:
 
         alpha = self.alpha[None, :]
         one_minus_alpha = 1.0 - alpha
-        # Timescale-dependent gain compensation to prevent slow neurons from dominating
         v_gain = np.power(one_minus_alpha, 0.65).astype(np.float32) * 1.45
 
         for t in range(T):
@@ -464,21 +510,19 @@ class SpikingLIFReservoir:
             drive = I_ff[:, t, :] + I_rec
             v = alpha * v + v_gain * drive
 
-            # Threshold spike check
             fired = (v >= self.v_th).astype(np.float32)
             spikes[:, t, :] = fired
 
-            # Soft reset (reset by subtraction)
+            # Reset by subtraction
             v = np.maximum(0.0, v - fired * self.v_th)
 
-            # Synaptic low-pass filter update
             r = alpha * r + one_minus_alpha * fired + 0.15 * one_minus_alpha * v
             traces[:, t, :] = r
 
             if return_traces:
                 v_hist[:, t, :] = v
 
-        # Multi-scale temporal feature pooling across sub-windows
+        # Pool trace statistics across temporal bins for the linear readout
         bin_edges = np.linspace(0, T, self.n_temporal_bins + 1, dtype=int)
         bin_traces = []
         for b_idx in range(self.n_temporal_bins):
@@ -495,7 +539,6 @@ class SpikingLIFReservoir:
         ]
         features = np.concatenate(feat_parts, axis=1).astype(np.float32)
 
-        # Energy and firing metrics
         spikes_per_window_neuron = spikes.sum(axis=1)
         mean_spikes_per_window = float(spikes_per_window_neuron.sum(axis=1).mean())
         duration_sec = (T * self.dt_ms) / 1000.0
@@ -521,10 +564,6 @@ class SpikingLIFReservoir:
             membrane_traces=v_hist if return_traces else None,
             synaptic_traces=traces if return_traces else None,
         )
-
-    # Aliases for backwards compatibility and standard deep learning idioms
-    run_numpy = run
-    forward = run
 \end{lstlisting}
 
 \subsection{\texttt{src/spiking/readout.py}}
@@ -550,15 +589,12 @@ class BalancedRidgeReadout:
         K = len(classes)
         self.n_classes_ = K
 
-        # Standardize features
         self.mean_ = X.mean(axis=0, keepdims=True).astype(np.float32)
         self.std_ = (X.std(axis=0, keepdims=True) + 1e-6).astype(np.float32)
         Xs = ((X - self.mean_) / self.std_).astype(np.float64)
 
-        # Augment with bias column for intercept
         X_aug = np.hstack([Xs, np.ones((N, 1), dtype=np.float64)])
 
-        # Targets in {-1, +1}
         Y = np.full((N, K), -1.0, dtype=np.float64)
         for idx, c in enumerate(classes):
             Y[y == c, idx] = 1.0
@@ -741,7 +777,6 @@ def main():
     seeds = cfg["seeds"]
     fracs = cfg["corruption"]["intermittent_fractions"]
 
-    # Load validated hyperparameter configurations
     tuning_path = ROOT / "results" / "tuning_results.json"
     if tuning_path.exists():
         with open(tuning_path) as f:
@@ -812,7 +847,6 @@ def main():
     for seed in seeds:
         print(f"\n--- Running Seed {seed} ---")
 
-        # 1. Instantiate models
         res_het = SpikingLIFReservoir(
             tau_mode="heterogeneous",
             tau_values_ms=het_tau,
@@ -857,7 +891,6 @@ def main():
             ("Feature Classifier", clf_feat, False),
         ]
 
-        # 2. Evaluate each model under intermittent gaps and channel loss
         for model_name, model_obj, is_spk in model_roster:
             seed_entry = {
                 "seed": seed,

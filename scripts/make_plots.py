@@ -30,13 +30,12 @@ def main():
     fig_dir = ROOT / "results" / "figures"
     fig_dir.mkdir(parents=True, exist_ok=True)
 
-    # 1. Main comparison figures
     f1 = plot_intermittent_robustness(results, fig_dir)
     f2 = plot_paired_seed_and_per_class(results, fig_dir)
     f3 = plot_channel_loss(results, fig_dir)
     f4 = plot_activity_cost_tradeoff(results, fig_dir)
 
-    # 2. Single-sample neural dynamics walkthrough (Walking subject under 30% gap)
+    # Walking window demo under a 30% gap
     splits = build_har_splits(
         raw_dir=ROOT / cfg["data"]["raw_dir"],
         include_total_acc=cfg["data"]["include_total_acc"],

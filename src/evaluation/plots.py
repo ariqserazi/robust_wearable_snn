@@ -2,7 +2,7 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 
-# Colors and line styles used across the project figures
+# Consistent palette and styling across figures
 COLORS = {
     "Heterogeneous LIF": "#1B5E20",
     "Homogeneous LIF": "#D95F02",
@@ -38,7 +38,6 @@ CHANNEL_DISPLAY_NAMES = {
 
 
 def setup_plot_style():
-    """Apply the plotting settings used for the project figures."""
     plt.rcParams.update(
         {
             "font.family": "sans-serif",

@@ -19,15 +19,12 @@ class BalancedRidgeReadout:
         K = len(classes)
         self.n_classes_ = K
 
-        # Standardize features
         self.mean_ = X.mean(axis=0, keepdims=True).astype(np.float32)
         self.std_ = (X.std(axis=0, keepdims=True) + 1e-6).astype(np.float32)
         Xs = ((X - self.mean_) / self.std_).astype(np.float64)
 
-        # Augment with bias column for intercept
         X_aug = np.hstack([Xs, np.ones((N, 1), dtype=np.float64)])
 
-        # Targets in {-1, +1}
         Y = np.full((N, K), -1.0, dtype=np.float64)
         for idx, c in enumerate(classes):
             Y[y == c, idx] = 1.0
