@@ -5,7 +5,7 @@ import numpy as np
 
 
 def encode_sensory_inputs(X):
-    """Split sensory signals into linear, positive (ON), and negative (OFF) channels."""
+    """Expand each signal into signed, positive, and negative rectified channels."""
     pos = np.maximum(0.0, X)
     neg = np.maximum(0.0, -X)
     return np.concatenate([X, pos, neg], axis=-1).astype(np.float32)
@@ -149,7 +149,7 @@ class SpikingLIFReservoir:
 
         alpha = self.alpha[None, :]
         one_minus_alpha = 1.0 - alpha
-        # Timescale-dependent gain compensation to prevent slow neurons from dominating
+        # Fixed gain heuristic shared across conditions; not learned or separately tuned for heterogeneity.
         v_gain = np.power(one_minus_alpha, 0.65).astype(np.float32) * 1.45
 
         for t in range(T):
@@ -164,7 +164,7 @@ class SpikingLIFReservoir:
             # Soft reset (reset by subtraction)
             v = np.maximum(0.0, v - fired * self.v_th)
 
-            # Synaptic low-pass filter update
+            # The fixed 0.15 voltage contribution is also shared across conditions.
             r = alpha * r + one_minus_alpha * fired + 0.15 * one_minus_alpha * v
             traces[:, t, :] = r
 
@@ -215,6 +215,3 @@ class SpikingLIFReservoir:
             synaptic_traces=traces if return_traces else None,
         )
 
-    # Aliases for backwards compatibility and standard deep learning idioms
-    run_numpy = run
-    forward = run
