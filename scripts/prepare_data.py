@@ -24,7 +24,7 @@ def main():
         raw_dir=raw_dir,
         include_total_acc=cfg["data"]["include_total_acc"],
         val_participant_count=cfg["data"]["val_participant_count"],
-        split_seed=42,
+        split_seed=119582,
     )
 
     n_test, window_len, n_channels = splits.X_test.shape

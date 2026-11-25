@@ -114,7 +114,7 @@ where $\odot$ represents elementwise multiplication and $\mathbf{1}[\cdot]$ is t
 \subsection{Dataset and Participant Splits}
 We conducted all experiments on the raw inertial signals from the UCI Human Activity Recognition dataset~\cite{anguita2013har}. The dataset records 30 volunteers performing six activities (walking, walking upstairs, walking downstairs, sitting, standing, and lying down) while wearing a waist-mounted smartphone sampling at 50~Hz. Rather than using the pre-extracted 561-feature vectors distributed with the benchmark, we trained and tested directly on the nine raw time-series channels: three-axis body linear acceleration, three-axis body angular velocity (gyroscope), and three-axis total acceleration. Each segmented window contains $T = 128$ time steps ($\Delta t = 20$~ms, or 2.56~seconds per window).
 
-To prevent subject leakage, we preserved the official participant-level split of 21 training subjects (7,352 windows) and 9 test subjects (2,947 windows). For hyperparameter tuning, we used random seed 42 to hold out 5 of the 21 training subjects as a subject-independent validation set (1,960 validation windows and 5,392 fitting windows). Each channel was standardized to zero mean and unit variance using statistics computed exclusively from the active training split (the 5,392 fitting windows during tuning, and the full 7,352 training windows during final evaluation). Test subjects were never used during normalization or hyperparameter selection.
+To prevent subject leakage, we preserved the official participant-level split of 21 training subjects (7,352 windows) and 9 test subjects (2,947 windows). For hyperparameter tuning, we randomly held out 5 of the 21 training subjects as a subject-independent validation set (1,960 validation windows and 5,392 fitting windows). Each channel was standardized to zero mean and unit variance using statistics computed exclusively from the active training split (the 5,392 fitting windows during tuning, and the full 7,352 training windows during final evaluation). Test subjects were never used during normalization or hyperparameter selection.
 
 \subsection{Spiking Reservoir and Readout}
 Because biological sensory pathways separate positive and negative deflections into distinct ON and OFF channels, we encoded each standardized sensor axis $X$ into three components: its signed value $X$, rectified positive part $\max(0, X)$, and rectified negative magnitude $\max(0, -X)$, producing $9 \times 3 = 27$ input dimensions at each time step. Both the homogeneous and heterogeneous spiking reservoirs contained $N = 128$ LIF neurons with sparse recurrent connectivity ($p_{\text{rec}} = 0.15$ and zero self-connections). To respect Dale's principle, 80\% of the neurons were assigned excitatory ($+1$) outgoing weights and 20\% inhibitory ($-1$) outgoing weights, drawn from a half-normal distribution and rescaled to a spectral radius of 0.90. Feedforward weights $\mathbf{W}_{\text{in}}$ were drawn from $\mathcal{N}(0, 0.65^2 / 27)$, tonic biases were sampled uniformly from $[0.04, 0.15]$ to keep neurons near threshold, and membrane state buffers were initialized to zero at the start of each window.
@@ -135,10 +135,25 @@ Hyperparameters were selected using clean validation macro-F1 at seed 0. We swep
 \subsection{Sensor Dropout Protocols}
 We tested trained models on the 2,947 test windows under two types of sensor corruption without retraining or providing a missingness mask to the readout:
 \begin{itemize}
-  \item \textbf{Contiguous All-Channel Gaps:} In each test window, a single contiguous block of length $\lfloor 128 \times f \rceil$ was zeroed out across all nine channels simultaneously at a uniformly sampled start index, where $f \in \{0.0, 0.10, 0.20, 0.30, 0.40\}$ corresponded to 0, 13, 26, 38, and 51 missing samples (up to 1.02~seconds of signal loss). Because channels were zero-mean standardized, setting dropped entries to zero is equivalent to mean imputation. Using mask seed 202610, the same randomly positioned dropout masks were applied across all models and seeds.
+  \item \textbf{Contiguous All-Channel Gaps:} In each test window, a single contiguous block of length $\lfloor 128 \times f \rceil$ was zeroed out across all nine channels simultaneously at a uniformly sampled start index, where $f \in \{0.0, 0.10, 0.20, 0.30, 0.40\}$ corresponded to 0, 13, 26, 38, and 51 missing samples (up to 1.02~seconds of signal loss). Because channels were zero-mean standardized, setting dropped entries to zero is equivalent to mean imputation. To ensure a fair comparison, the same randomly positioned dropout masks were applied across all models and seeds.
   \item \textbf{Single-Channel Dropout:} One of the nine inertial channels was zeroed out for the entire 128-step window while the remaining eight channels remained intact, repeated independently for each of the nine axes.
 \end{itemize}
-We ran five reservoir initializations (seeds 0--4) and report both overall classification accuracy and macro-averaged F1 across the six activity classes (mean $\pm$ population standard deviation across seeds).
+We ran five reservoir initializations (seeds 0--4) and report both overall classification accuracy and macro-averaged F1 across the six activity classes (mean $\pm$ population standard deviation across seeds). Figure~\ref{fig:dynamics} illustrates a representative 2.56~s walking window from the dataset under a 30\% contiguous sensor dropout, alongside the exponential decay curves, spike raster, and sub-population traces of the heterogeneous reservoir.
+
+\begin{figure}[htbp]
+\centering
+\IfFileExists{results/figures/walking_gap_demo.png}{%
+  \includegraphics[width=0.96\linewidth]{results/figures/walking_gap_demo.png}%
+}{%
+  \IfFileExists{figures/walking_gap_demo.png}{%
+    \includegraphics[width=0.96\linewidth]{figures/walking_gap_demo.png}%
+  }{%
+    \includegraphics[width=0.96\linewidth]{walking_gap_demo.png}%
+  }%
+}
+\caption{Multi-timescale reservoir dynamics on a walking test window with a 30\% contiguous gap (shaded red): analytical exponential decay curves (top left), corrupted tri-axial inertial waveforms (top right), timescale-sorted spike raster (bottom left), and normalized fast, medium, and slow population traces bridging the dropout interval (bottom right).}
+\label{fig:dynamics}
+\end{figure}
 
 \section{Results and Discussion}
 Table~\ref{tab:scores} summarizes test macro-F1 across all five contiguous gap levels. On clean test windows (0\% gap) and minor 10\% dropouts, the homogeneous 80~ms LIF reservoir achieved the highest score (93.92\% and 93.16\%), outperforming the heterogeneous reservoir by 0.91 and 0.79 percentage points, respectively. However, as the dropout gap widened to 20\%, 30\%, and 40\% of the window, the ranking reversed: heterogeneous LIF took the lead at 20\% (90.46\% versus 90.11\%) and opened a clear margin at 30\% ($+2.60$ percentage points, 85.96\% versus 83.36\%) and 40\% ($+3.86$ points, 78.51\% versus 74.65\%). Both spiking reservoirs degraded much more gracefully than the non-spiking leaky ESN (which fell to 59.61\% at a 40\% gap) and the statistical feature classifier (which collapsed to 45.26\%).
@@ -161,7 +176,7 @@ Nominal Gap & Het LIF & Hom LIF & Non-Spiking ESN & Feature Classifier \\
 \end{table}
 
 \subsection{Contiguous Sensor Gaps}
-The trade-off between clean accuracy and large-gap robustness makes intuitive sense when considering how timescales allocate reservoir capacity. When sensor readings arrive without interruption, an 80~ms time constant (4 time steps) is well matched to the cadence of human gait and posture transitions, so dedicating all 128 neurons to that sweet spot gives the readout a slightly sharper representation on clean data. Once a 30\% or 40\% block of the signal disappears (0.76 to 1.02~seconds of zeros), however, an 80~ms trace decays by $\exp(-1020/80) \approx 3 \times 10^{-6}$ before the gap ends, wiping out pre-gap state. In the heterogeneous reservoir, the slow sub-population ($\tau \approx 640$~ms) retains roughly $\exp(-1020/640) \approx 20\%$ of its pre-gap trace across a full one-second blackout, bridging the missing interval while the fast 40~ms neurons re-lock onto the signal as soon as readings resume.
+The trade-off between clean accuracy and large-gap robustness makes intuitive sense when considering how timescales allocate reservoir capacity. When sensor readings arrive without interruption, an 80~ms time constant (4 time steps) is well matched to the cadence of human gait and posture transitions, so dedicating all 128 neurons to that sweet spot gives the readout a slightly sharper representation on clean data. Once a 30\% or 40\% block of the signal disappears (0.76 to 1.02~seconds of zeros), however, an 80~ms trace decays by $\exp(-1020/80) \approx 3 \times 10^{-6}$ before the gap ends, wiping out pre-gap state. In the heterogeneous reservoir, the slow sub-population ($\tau \approx 640$~ms) retains roughly $\exp(-1020/640) \approx 20\%$ of its pre-gap trace across a full one-second blackout, bridging the missing interval while the fast 40~ms neurons re-lock onto the signal as soon as readings resume. As illustrated earlier in Figure~\ref{fig:dynamics}, the slow trace remains active across the dropout window while fast and medium traces decay to zero.
 
 \begin{figure}[htbp]
 \centering
@@ -206,10 +221,40 @@ Breaking performance down by activity class at a 30\% gap (Figure~\ref{fig:paire
 \end{figure}
 
 \subsection{Single-Channel Dropout}
-When an entire sensor channel was zeroed out from $t = 1$ to $t = 128$ rather than dropping all channels for a brief interval, timescale heterogeneity did not help. Averaged across the nine single-channel loss conditions, the non-spiking ESN scored highest at 86.05\% macro-F1, followed closely by homogeneous LIF at 85.96\% and heterogeneous LIF at 85.27\%. Impact varied sharply depending on which physical axis was lost: removing the vertical total acceleration channel ($\text{total\_acc\_x}$) dropped heterogeneous LIF accuracy to 71.77\% because gravity orientation is essential for separating sitting, standing, and lying down, whereas removing $\text{body\_gyro\_x}$ left accuracy at 91.94\%. This contrast highlights what multi-timescale memory actually does: slow time constants can carry temporal context forward across a temporary gap in time, but they cannot reconstruct a spatial axis that is absent for the entire window.
+When an entire sensor channel was zeroed out from $t = 1$ to $t = 128$ rather than dropping all channels for a brief interval, timescale heterogeneity did not help. Averaged across the nine single-channel loss conditions, the non-spiking ESN scored highest at 86.05\% macro-F1, followed closely by homogeneous LIF at 85.96\% and heterogeneous LIF at 85.27\%. Impact varied sharply depending on which physical axis was lost: removing the vertical total acceleration channel ($\text{total\_acc\_x}$) dropped heterogeneous LIF accuracy to 71.77\% because gravity orientation is essential for separating sitting, standing, and lying down, whereas removing $\text{body\_gyro\_x}$ left accuracy at 91.94\%. This contrast (Figure~\ref{fig:channelloss}) highlights what multi-timescale memory actually does: slow time constants can carry temporal context forward across a temporary gap in time, but they cannot reconstruct a spatial axis that is absent for the entire window.
+
+\begin{figure}[htbp]
+\centering
+\IfFileExists{results/figures/channel_loss.png}{%
+  \includegraphics[width=0.92\linewidth]{results/figures/channel_loss.png}%
+}{%
+  \IfFileExists{figures/channel_loss.png}{%
+    \includegraphics[width=0.92\linewidth]{figures/channel_loss.png}%
+  }{%
+    \includegraphics[width=0.92\linewidth]{channel_loss.png}%
+  }%
+}
+\caption{Test macro-F1 when each individual inertial axis is dropped for the entire 128-step window, along with the nine-channel mean.}
+\label{fig:channelloss}
+\end{figure}
 
 \subsection{Spike Activity and Runtime}
-As shown in Table~\ref{tab:cost}, the heterogeneous reservoir emitted an average of 938.5 spikes per clean window ($5.73$~Hz mean firing rate), a 30.4\% reduction compared to 1,348.7 spikes per window ($8.23$~Hz) for the homogeneous 80~ms reservoir. Because slow neurons ($640$~ms) have a smaller input gain $g_i$ and integrate more gradually, they fire more sparsely than 80~ms units. In our CPU implementation, however, fewer spikes did not translate into faster wall-clock execution (0.474~s versus 0.378~s across the 2,947 test windows), because our NumPy loop updates dense state vectors and continuous synaptic traces at every time step regardless of whether a neuron spiked. Realizing energy or latency reductions from that 30.4\% lower spike rate would require event-driven neuromorphic hardware~\cite{li2023efficient} and purely spike-triggered synaptic updates.
+As shown in Table~\ref{tab:cost}, the heterogeneous reservoir emitted an average of 938.5 spikes per clean window ($5.73$~Hz mean firing rate), a 30.4\% reduction compared to 1,348.7 spikes per window ($8.23$~Hz) for the homogeneous 80~ms reservoir. Because slow neurons ($640$~ms) have a smaller input gain $g_i$ and integrate more gradually, they fire more sparsely than 80~ms units. In our CPU implementation, however, fewer spikes did not translate into faster wall-clock execution (0.474~s versus 0.378~s across the 2,947 test windows), because our NumPy loop updates dense state vectors and continuous synaptic traces at every time step regardless of whether a neuron spiked. Realizing energy or latency reductions from that 30.4\% lower spike rate and corresponding reduction in estimated synaptic operations (Figure~\ref{fig:spikecost}) would require event-driven neuromorphic hardware~\cite{li2023efficient} and purely spike-triggered synaptic updates.
+
+\begin{figure}[htbp]
+\centering
+\IfFileExists{results/figures/spike_cost.png}{%
+  \includegraphics[width=0.92\linewidth]{results/figures/spike_cost.png}%
+}{%
+  \IfFileExists{figures/spike_cost.png}{%
+    \includegraphics[width=0.92\linewidth]{figures/spike_cost.png}%
+  }{%
+    \includegraphics[width=0.92\linewidth]{spike_cost.png}%
+  }%
+}
+\caption{Mean spike count per window across missing-data fractions (left) and estimated synaptic operations (SynOps) versus macro-F1 at a 30\% contiguous gap across seeds (right).}
+\label{fig:spikecost}
+\end{figure}
 
 \begin{table}[htbp]
 \centering

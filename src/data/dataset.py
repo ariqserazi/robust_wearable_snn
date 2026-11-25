@@ -70,7 +70,7 @@ def build_har_splits(
     raw_dir="data/raw",
     include_total_acc=True,
     val_participant_count=5,
-    split_seed=42,
+    split_seed=119582,
 ):
     """Load raw UCI HAR data and create subject-independent train/val/test splits."""
     dataset_dir = ensure_uci_har_downloaded(raw_dir)
