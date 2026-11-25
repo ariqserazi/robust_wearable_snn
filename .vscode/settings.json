@@ -2,7 +2,7 @@
   "latex-workshop.latex.tools": [
     {
       "name": "tectonic",
-      "command": "/opt/homebrew/bin/tectonic",
+      "command": "tectonic",
       "args": [
         "-X",
         "compile",

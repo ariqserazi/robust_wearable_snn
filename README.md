@@ -37,11 +37,8 @@ The first script downloads the official UCI HAR dataset archive into `data/raw/`
 To edit `paper/main.tex` with an Overleaf-style side-by-side live PDF preview in VS Code:
 
 1. Install the **LaTeX Workshop** extension (`James-Yu.latex-workshop`) from the VS Code Extensions marketplace (or run `code --install-extension James-Yu.latex-workshop`).
-2. Install the lightweight `tectonic` LaTeX engine (if not already installed):
-   ```bash
-   brew install tectonic
-   ```
-3. Open `paper/main.tex` in VS Code and click the **View LaTeX PDF** icon in the top-right corner of the editor (or press `Cmd + Option + V` on macOS / `Ctrl + Alt + V` on Windows/Linux). Saving `paper/main.tex` (`Cmd + S`) will automatically recompile and refresh the side-by-side PDF preview.
+2. Install the lightweight `tectonic` LaTeX engine using the method for your operating system, and make sure the `tectonic` command is available on `PATH`.
+3. Open `paper/main.tex` in VS Code and click the **View LaTeX PDF** icon in the top-right corner of the editor (or press `Cmd + Option + V` on macOS / `Ctrl + Alt + V` on Windows/Linux). Saving the file will automatically recompile and refresh the side-by-side PDF preview.
 
 ## Summary of Results (5 Seeds)
 
