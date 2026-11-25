@@ -278,6 +278,23 @@ Several practical limitations of our setup point to clear follow-up experiments.
 \section{Conclusions}
 In this study, we evaluated whether heterogeneous membrane time constants improve wearable activity recognition in a fixed spiking LIF reservoir when sensor data is missing. Across five paired random seeds on raw UCI HAR inertial recordings, partitioning the reservoir into fast (40~ms), medium (160~ms), and slow (640~ms) subpopulations improved macro-F1 under severe contiguous all-channel dropouts, reaching 85.96\% at a 30\% gap and 78.51\% at a 40\% gap compared to 83.36\% and 74.65\% for a homogeneous 80~ms LIF reservoir and 59.61\% for a non-spiking ESN. At the same time, the homogeneous reservoir remained slightly stronger on clean signals (93.92\% versus 93.01\%), and timescale diversity did not mitigate full-window single-channel loss. Overall, multi-timescale spiking dynamics provide a simple, effective mechanism for bridging temporary sensor blackouts while reducing mean spike counts by 30.4\%.
 
+\section*{Glossary}
+\begin{description}
+  \item[Leaky Integrate-and-Fire (LIF) Neuron:] A spiking neuron model that integrates incoming synaptic current over time with passive exponential voltage decay and emits a discrete binary spike when its membrane potential crosses a threshold $v_{\text{th}}$.
+  \item[Membrane Time Constant ($\tau_i$):] The characteristic decay timescale (in milliseconds) governing how quickly neuron $i$'s membrane voltage and low-pass synaptic trace relax toward rest; smaller values track fast transients while larger values preserve longer-term temporal context.
+  \item[Discrete Retention Factor ($\alpha_i$):] The per-step decay multiplier $\alpha_i = \exp(-\Delta t / \tau_i)$ determining the fraction of previous membrane potential and synaptic trace retained across a single $\Delta t = 20$~ms simulation step.
+  \item[Temporal Heterogeneity:] Distributing membrane time constants across multiple timescales within the same recurrent population (fast 40~ms, medium 160~ms, and slow 640~ms sub-populations with log-normal jitter) rather than assigning a single homogeneous value to all units.
+  \item[Reservoir Computing:] A recurrent neural network paradigm in which feedforward and recurrent weights remain fixed after random initialization and only a linear readout layer is trained on summaries of the internal state trajectory.
+  \item[Echo State Network (ESN):] A non-spiking continuous-rate reservoir baseline whose units apply a leaky $\tanh$ activation function rather than threshold spiking.
+  \item[Dale's Principle:] A neurobiological constraint requiring each neuron's outgoing projections to be either exclusively excitatory ($+1$ sign, 80\% of reservoir neurons) or exclusively inhibitory ($-1$ sign, 20\% of reservoir neurons).
+  \item[Spectral Radius ($\rho$):] The largest absolute eigenvalue of the recurrent weight matrix $\mathbf{W}_{\text{rec}}$ (scaled to $\rho = 0.90$ in our models), which regulates recurrent amplification and memory stability.
+  \item[Reset-by-Subtraction (Soft Reset):] Subtracting the firing threshold ($v_{\text{th}} = 1.0$) from the membrane potential after a spike rather than clamping the voltage to zero, preserving residual suprathreshold charge during strong input drive.
+  \item[Synaptic Trace ($\mathbf{r}_t$):] An exponentially low-pass filtered record of recent spike activity and subthreshold membrane potential used both for recurrent synaptic transmission and for temporal bin feature pooling.
+  \item[ON/OFF Sensory Channel Encoding:] Splitting each standardized inertial channel $X$ into three components---signed linear value $X$, rectified positive deflection $\max(0, X)$, and rectified negative magnitude $\max(0, -X)$---to provide non-negative push-pull drive.
+  \item[Macro-Averaged F1 (Macro-F1):] The unweighted mean of per-class $F_1$ scores across all six human activity categories, weighting each activity equally regardless of class frequency.
+  \item[Synaptic Operations (SynOps):] A proxy for event-driven neuromorphic compute cost, computed by multiplying each neuron's spike count per window by its outgoing recurrent and readout fan-out.
+\end{description}
+
 \section*{Acknowledgments}
 We thank the creators of the UCI Human Activity Recognition dataset for making the raw inertial recordings publicly available, and Prof.~Konstantinos Michmizos for guidance throughout CS~525 Brain-Inspired Computing.
 
