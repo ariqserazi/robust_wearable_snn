@@ -4,13 +4,13 @@ Code for our Brain-Inspired Computing project testing whether heterogeneous memb
 
 ## Project Structure
 
-- `src/data/` - UCI HAR inertial signal loader, participant-separated train/val/test split logic, and dropout mask generation
-- `src/baselines/` - Window feature classifier and non-spiking leaky ESN baseline
-- `src/spiking/` - Leaky integrate-and-fire (LIF) reservoir (homogeneous vs. heterogeneous time constants) and linear ridge readout
-- `src/evaluation/` - Accuracy/Macro-F1 metrics and matplotlib plotting functions
-- `scripts/` - Scripts to run data prep, runtime check, validation tuning, main experiments, and plots
-- `results/` - Saved JSON experiment logs and generated plots
-- `paper/` - Original and revised LaTeX paper sources, bibliography, figures, and compiled PDFs
+- `src/data/`: UCI HAR inertial signal loader, participant-separated train/val/test split logic, and dropout mask generation
+- `src/baselines/`: Window feature classifier and non-spiking leaky ESN baseline
+- `src/spiking/`: Leaky integrate-and-fire (LIF) reservoir (homogeneous vs. heterogeneous time constants) and linear ridge readout
+- `src/evaluation/`: Accuracy/Macro-F1 metrics and matplotlib plotting functions
+- `scripts/`: Scripts to run data prep, runtime check, validation tuning, main experiments, and plots
+- `results/`: Saved JSON experiment logs and generated plots
+- `paper/`: LaTeX source (`paper/main.tex`), bibliography (`paper/references.bib`), figures, and compiled term paper PDF
 
 ## Setup and Running
 
@@ -34,13 +34,15 @@ The first script downloads the official UCI HAR dataset archive into `data/raw/`
 
 ## Viewing and Compiling the Paper in VS Code
 
-To edit either paper source with an Overleaf-style side-by-side live PDF preview in VS Code:
+To edit `paper/main.tex` with an Overleaf-style side-by-side live PDF preview in VS Code:
 
 1. Install the **LaTeX Workshop** extension (`James-Yu.latex-workshop`) from the VS Code Extensions marketplace (or run `code --install-extension James-Yu.latex-workshop`).
-2. Install the lightweight `tectonic` LaTeX engine using the method for your operating system, and make sure the `tectonic` command is available on `PATH`.
-3. Open `paper/main.tex` or `paper/main_revised.tex` in VS Code and click the **View LaTeX PDF** icon in the top-right corner of the editor (or press `Cmd + Option + V` on macOS / `Ctrl + Alt + V` on Windows/Linux). Saving the file will automatically recompile and refresh the side-by-side PDF preview.
+2. Install the lightweight `tectonic` LaTeX engine using the method for your operating system, and make sure the `tectonic` command is available on `PATH`. Because the XeTeX/Tectonic preamble selects `Times New Roman` and `Courier New` via `fontspec`, those two system fonts must be installed locally when compiling with Tectonic (pdfLaTeX falls back to `times`).
+3. Open `paper/main.tex` in VS Code and click the **View LaTeX PDF** icon in the top-right corner of the editor (or press `Cmd + Option + V` on macOS / `Ctrl + Alt + V` on Windows/Linux). Saving the file will automatically recompile and refresh the side-by-side PDF preview.
 
-## Summary of Results (5 Seeds)
+## Summary of Results (5-Seed Mean Test Macro-F1)
+
+The single-axis channel loss row reports the mean across all nine single-channel dropout conditions.
 
 | Missing Data Condition | Heterogeneous LIF | Homogeneous LIF | Non-Spiking ESN | Feature Classifier |
 | :--- | :---: | :---: | :---: | :---: |
@@ -49,7 +51,7 @@ To edit either paper source with an Overleaf-style side-by-side live PDF preview
 | 20% Gap | 90.46% | 90.11% | 88.28% | 70.08% |
 | 30% Gap | 85.96% | 83.36% | 75.08% | 56.92% |
 | 40% Gap | 78.51% | 74.65% | 59.61% | 45.26% |
-| Single-Axis Channel Loss | 85.27% | 85.96% | 86.05% | 69.83% |
+| Single-Axis Channel Loss (9-Axis Mean) | 85.27% | 85.96% | 86.05% | 69.83% |
 
 ## References
 
