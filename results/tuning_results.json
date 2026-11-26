@@ -1,4 +1,69 @@
 {
+  "config_snapshot": {
+    "data": {
+      "include_total_acc": true,
+      "dt_ms": 20.0,
+      "val_participant_count": 5
+    },
+    "reservoir": {
+      "n_neurons": 128,
+      "p_rec": 0.15,
+      "excitatory_fraction": 0.8,
+      "spectral_radius": 0.9,
+      "input_scale": 0.65,
+      "v_th": 1.0,
+      "bias_current": 0.15,
+      "n_temporal_bins": 4
+    },
+    "tuning": {
+      "readout_alpha_grid": [
+        5.0,
+        10.0,
+        20.0,
+        30.0
+      ],
+      "homogeneous_tau_candidates_ms": [
+        20.0,
+        40.0,
+        80.0,
+        160.0,
+        320.0,
+        640.0
+      ],
+      "heterogeneous_tau_candidates_ms": [
+        [
+          20.0,
+          80.0,
+          320.0
+        ],
+        [
+          20.0,
+          120.0,
+          480.0
+        ],
+        [
+          25.0,
+          100.0,
+          400.0
+        ],
+        [
+          30.0,
+          150.0,
+          600.0
+        ],
+        [
+          20.0,
+          160.0,
+          640.0
+        ],
+        [
+          40.0,
+          160.0,
+          640.0
+        ]
+      ]
+    }
+  },
   "homogeneous": [
     {
       "tau_ms": 20.0,

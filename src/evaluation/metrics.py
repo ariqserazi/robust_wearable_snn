@@ -2,14 +2,12 @@ import numpy as np
 
 
 def compute_classification_metrics(y_true, y_pred, activity_names):
-    """Compute overall accuracy, macro F1, and per-class F1."""
     y_true = np.asarray(y_true, dtype=np.int64)
     y_pred = np.asarray(y_pred, dtype=np.int64)
     K = len(activity_names)
 
     acc = float(np.mean(y_true == y_pred))
 
-    # Confusion matrix: rows = true, cols = predicted
     cm = np.bincount(y_true * K + y_pred, minlength=K * K).reshape(K, K)
 
     tp = np.diag(cm).astype(float)

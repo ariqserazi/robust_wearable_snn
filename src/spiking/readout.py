@@ -3,20 +3,20 @@ import numpy as np
 
 
 class BalancedRidgeReadout:
-    """Multi-class linear ridge classifier with closed-form balanced class weighting."""
-
     def __init__(self, alpha=10.0):
         self.alpha = float(alpha)
         self.mean_ = None
         self.std_ = None
         self.coef_ = None
         self.intercept_ = None
+        self.classes_ = None
         self.n_classes_ = 6
 
     def fit(self, X, y):
         N, D = X.shape
         classes = np.unique(y)
         K = len(classes)
+        self.classes_ = classes
         self.n_classes_ = K
 
         self.mean_ = X.mean(axis=0, keepdims=True).astype(np.float32)
@@ -25,20 +25,18 @@ class BalancedRidgeReadout:
 
         X_aug = np.hstack([Xs, np.ones((N, 1), dtype=np.float64)])
 
+        y_idx = np.searchsorted(classes, y)
         Y = np.full((N, K), -1.0, dtype=np.float64)
-        for idx, c in enumerate(classes):
-            Y[y == c, idx] = 1.0
+        Y[np.arange(N), y_idx] = 1.0
 
-        # Inverse frequency weighting to balance classes
-        counts = np.bincount(y, minlength=K).astype(np.float64)
+        counts = np.bincount(y_idx, minlength=K).astype(np.float64)
         class_weights = N / (K * np.maximum(counts, 1.0))
-        sample_weights = class_weights[y]
+        sample_weights = class_weights[y_idx]
 
-        # Normal equations: (X^T W X + alpha I) W_full = X^T W Y
         WX = X_aug * sample_weights[:, None]
         A = X_aug.T @ WX
         reg = np.eye(D + 1, dtype=np.float64) * self.alpha
-        reg[-1, -1] = 0.0  # Do not penalize intercept
+        reg[-1, -1] = 0.0  # don't penalize intercept
         B_mat = WX.T @ Y
 
         W_full = np.linalg.solve(A + reg, B_mat).astype(np.float32)
@@ -52,12 +50,10 @@ class BalancedRidgeReadout:
 
     def predict(self, X):
         scores = self.decision_function(X)
-        return np.argmax(scores, axis=1).astype(np.int64)
+        return self.classes_[np.argmax(scores, axis=1)]
 
 
 class SpikingReservoirClassifier:
-    """End-to-end classifier pairing a spiking reservoir with a linear ridge readout."""
-
     def __init__(self, reservoir, readout_alpha=10.0):
         self.reservoir = reservoir
         self.readout_alpha = float(readout_alpha)

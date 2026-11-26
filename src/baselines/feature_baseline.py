@@ -5,19 +5,16 @@ from src.spiking.readout import BalancedRidgeReadout
 
 
 def extract_window_features(X, n_bins=4):
-    """Extract standard statistical and kinematic wearable features across time windows."""
     B, T, C = X.shape
     feats = []
 
-    # Distribution statistics per channel
     feats.append(X.mean(axis=1))
     feats.append(X.std(axis=1))
     feats.append(X.min(axis=1))
     feats.append(X.max(axis=1))
-    feats.append(np.sqrt(np.mean(np.square(X), axis=1)))  # Root mean square
-    feats.append(np.percentile(X, 75, axis=1) - np.percentile(X, 25, axis=1))  # Interquartile range
+    feats.append(np.sqrt(np.mean(np.square(X), axis=1)))
+    feats.append(np.percentile(X, 75, axis=1) - np.percentile(X, 25, axis=1))
 
-    # First-difference dynamics (signal velocity and zero crossings)
     diffs = np.diff(X, axis=1)
     feats.append(np.mean(np.abs(diffs), axis=1))
     feats.append(np.std(diffs, axis=1))
@@ -25,7 +22,6 @@ def extract_window_features(X, n_bins=4):
     zcr = np.mean(signs[:, 1:, :] != signs[:, :-1, :], axis=1)
     feats.append(zcr)
 
-    # Sub-window temporal statistics
     bin_edges = np.linspace(0, T, n_bins + 1, dtype=int)
     for b_idx in range(n_bins):
         s, e = bin_edges[b_idx], bin_edges[b_idx + 1]
@@ -36,8 +32,6 @@ def extract_window_features(X, n_bins=4):
 
 
 class WindowFeatureClassifier:
-    """Non-recurrent baseline classifying hand-crafted statistical window features."""
-
     def __init__(self, alpha=10.0, seed=0):
         self.alpha = float(alpha)
         self.seed = int(seed)

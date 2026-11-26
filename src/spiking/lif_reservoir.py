@@ -5,7 +5,6 @@ import numpy as np
 
 
 def encode_sensory_inputs(X):
-    """Split each channel into linear, positive (ON), and negative (OFF) components."""
     pos = np.maximum(0.0, X)
     neg = np.maximum(0.0, -X)
     return np.concatenate([X, pos, neg], axis=-1).astype(np.float32)
@@ -26,8 +25,6 @@ class ReservoirOutput:
 
 
 class SpikingLIFReservoir:
-    """Fixed recurrent LIF reservoir with homogeneous or heterogeneous membrane time constants."""
-
     def __init__(
         self,
         n_inputs,
@@ -59,7 +56,7 @@ class SpikingLIFReservoir:
         self.n_temporal_bins = int(n_temporal_bins)
         self.seed = int(seed)
 
-        # Keep connectivity RNG separate from tau sampling so paired runs share the same graph
+        # separate RNG from tau sampling so paired runs share the same weights
         conn_rng = np.random.default_rng(self.seed * 10007 + 42)
 
         self.W_in = conn_rng.normal(
@@ -68,7 +65,6 @@ class SpikingLIFReservoir:
             size=(self.n_encoded_inputs, self.n_neurons),
         ).astype(np.float32)
 
-        # Dale's principle: 80% excitatory (+1), 20% inhibitory (-1)
         n_exc = int(round(self.n_neurons * self.excitatory_fraction))
         signs = np.ones(self.n_neurons, dtype=np.float32)
         signs[n_exc:] = -1.0
@@ -145,7 +141,6 @@ class SpikingLIFReservoir:
             fired = (v >= self.v_th).astype(np.float32)
             spikes[:, t, :] = fired
 
-            # Reset by subtraction
             v = np.maximum(0.0, v - fired * self.v_th)
 
             # The fixed 0.15 voltage contribution is also shared across conditions.
@@ -155,7 +150,6 @@ class SpikingLIFReservoir:
             if return_traces:
                 v_hist[:, t, :] = v
 
-        # Pool trace statistics across temporal bins for the linear readout
         bin_edges = np.linspace(0, T, self.n_temporal_bins + 1, dtype=int)
         bin_traces = []
         for b_idx in range(self.n_temporal_bins):

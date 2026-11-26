@@ -1,5 +1,6 @@
 import json
 from pathlib import Path
+import shutil
 import sys
 import numpy as np
 import yaml
@@ -35,7 +36,6 @@ def main():
     f3 = plot_channel_loss(results, fig_dir)
     f4 = plot_activity_cost_tradeoff(results, fig_dir)
 
-    # Walking window demo under a 30% gap
     splits = build_har_splits(
         raw_dir=ROOT / cfg["data"]["raw_dir"],
         include_total_acc=cfg["data"]["include_total_acc"],
@@ -79,6 +79,11 @@ def main():
         "channel_indices": {ch: i for i, ch in enumerate(splits.channel_names)},
     }
     f5 = plot_neural_dynamics_demo(demo_data, fig_dir)
+
+    paper_fig_dir = ROOT / "paper" / "figures"
+    if paper_fig_dir.exists():
+        for p in [f1, f2, f3, f4, f5]:
+            shutil.copy2(p, paper_fig_dir / p.name)
 
     for p in [f1, f2, f3, f4, f5]:
         print(f"Saved {p.name}")

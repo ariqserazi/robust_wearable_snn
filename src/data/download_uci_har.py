@@ -15,7 +15,7 @@ def _get_ssl_context():
         import certifi
         return ssl.create_default_context(cafile=certifi.where())
     except Exception:
-        return ssl._create_unverified_context()
+        return ssl.create_default_context()
 
 
 def ensure_uci_har_downloaded(raw_dir="data/raw"):

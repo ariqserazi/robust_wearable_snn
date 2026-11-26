@@ -41,7 +41,6 @@ def main():
         channel_names=splits.channel_names,
     )
 
-    # Save pre-split standardized arrays
     np.savez_compressed(
         proc_dir / "uci_har_splits.npz",
         X_train_full=splits.X_train_full,
@@ -60,7 +59,6 @@ def main():
         scaler_std=splits.scaler_std,
     )
 
-    # Save evaluation corruption masks
     np.savez_compressed(
         proc_dir / "corruption_masks.npz",
         **{f"intermittent_{k:.2f}": v for k, v in intermittent_masks.items()},

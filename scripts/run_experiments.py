@@ -20,8 +20,21 @@ from src.spiking.lif_reservoir import SpikingLIFReservoir
 from src.spiking.readout import SpikingReservoirClassifier
 
 
+def build_tuning_config_snapshot(cfg):
+    return {
+        "data": {
+            "include_total_acc": cfg["data"]["include_total_acc"],
+            "dt_ms": cfg["data"]["dt_ms"],
+            "val_participant_count": cfg["data"]["val_participant_count"],
+        },
+        "reservoir": {
+            k: v for k, v in cfg["reservoir"].items() if k != "pilot_sizes"
+        },
+        "tuning": cfg["tuning"],
+    }
+
+
 def evaluate_condition_set(clf, X_dict, y_true, activity_names, is_spiking=False):
-    """Evaluate a trained model across a dictionary of corrupted input sets."""
     metrics_by_key = {}
     for key, X_eval in X_dict.items():
         if is_spiking:
@@ -57,9 +70,15 @@ def main():
     fracs = cfg["corruption"]["intermittent_fractions"]
 
     tuning_path = ROOT / "results" / "tuning_results.json"
+    expected_snapshot = build_tuning_config_snapshot(cfg)
     if tuning_path.exists():
         with open(tuning_path) as f:
             tuned = json.load(f)
+        if tuned.get("config_snapshot") != expected_snapshot:
+            raise ValueError(
+                "Saved results/tuning_results.json does not match configs/config.yaml; "
+                "re-run scripts/tune_hyperparams.py before running experiments."
+            )
         hom_tau = tuned["selected_homogeneous"]["tau_ms"]
         hom_alpha = tuned["selected_homogeneous"]["readout_alpha"]
         het_tau = tuned["selected_heterogeneous"]["tau_triplet_ms"]

@@ -6,12 +6,6 @@ from src.spiking.readout import BalancedRidgeReadout
 
 
 class LeakyESNClassifier:
-    """Non-spiking Leaky Echo State Network baseline.
-
-    Uses continuous-rate leaky integrator neurons with tanh activation,
-    matching the input encoding and recurrent topology of the spiking reservoir.
-    """
-
     def __init__(
         self,
         n_inputs,
@@ -44,7 +38,6 @@ class LeakyESNClassifier:
             size=(self.n_encoded_inputs, self.n_neurons),
         ).astype(np.float32)
 
-        # Sparse recurrence scaled to spectral radius
         mask_rec = conn_rng.random((self.n_neurons, self.n_neurons)) < self.p_rec
         np.fill_diagonal(mask_rec, False)
         W_rec = (
@@ -58,7 +51,6 @@ class LeakyESNClassifier:
         self.alpha = float(np.exp(-self.dt_ms / self.tau_ms))
         self.recurrent_fanout = mask_rec.sum(axis=1).astype(np.float32)
 
-        # Theoretical MACs per window for classical continuous RNN
         self.macs_per_window = float(
             128 * (self.n_encoded_inputs * self.n_neurons + mask_rec.sum()) + self.n_neurons * 6
         )
@@ -67,7 +59,6 @@ class LeakyESNClassifier:
         self.train_time_sec = 0.0
 
     def extract_features(self, X):
-        """Simulate continuous reservoir dynamics and pool temporal state statistics."""
         B, T, _ = X.shape
         N = self.n_neurons
         X_enc = encode_sensory_inputs(X)
@@ -83,7 +74,6 @@ class LeakyESNClassifier:
             h = a * h + one_minus_a * np.tanh(pre)
             states[:, t, :] = h
 
-        # Temporal sub-window pooling matching the spiking reservoir
         bin_edges = np.linspace(0, T, self.n_temporal_bins + 1, dtype=int)
         feats = []
         for b_idx in range(self.n_temporal_bins):

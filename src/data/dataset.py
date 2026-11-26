@@ -32,7 +32,6 @@ ALL_9_CHANNELS = CORE_6_CHANNELS + [
 
 @dataclass
 class HARDataSplits:
-    """Holds train, validation, and test splits along with metadata."""
     X_train_full: np.ndarray
     y_train_full: np.ndarray
     subj_train_full: np.ndarray
@@ -60,7 +59,7 @@ def _load_split_raw(dataset_dir, split, channels):
         channel_arrays.append(arr)
 
     X = np.stack(channel_arrays, axis=-1)
-    # Convert 1-indexed UCI HAR labels to 0-indexed integers
+    # UCI HAR labels are 1..6
     y = np.loadtxt(Path(dataset_dir) / split / f"y_{split}.txt", dtype=np.int64) - 1
     subj = np.loadtxt(Path(dataset_dir) / split / f"subject_{split}.txt", dtype=np.int64)
     return X, y, subj
@@ -71,7 +70,6 @@ def build_har_splits(
     include_total_acc=True,
     val_participant_count=5,
 ):
-    """Load raw UCI HAR data and create subject-independent train/val/test splits."""
     dataset_dir = ensure_uci_har_downloaded(raw_dir)
     channels = ALL_9_CHANNELS if include_total_acc else CORE_6_CHANNELS
 
@@ -82,21 +80,18 @@ def build_har_splits(
     test_subjects = np.unique(subj_test)
     assert len(np.intersect1d(train_subjects, test_subjects)) == 0, "Subject leakage between train and test"
 
-    # Hold out 5 training subjects for validation
     default_val = np.array([17, 21, 25, 26, 30], dtype=np.int64)
     val_subjects = default_val[:val_participant_count]
 
     val_mask = np.isin(subj_train_full, val_subjects)
     fit_mask = ~val_mask
 
-    # Standardize fit and validation splits using fit statistics
     fit_mean = X_train_raw[fit_mask].mean(axis=(0, 1), keepdims=True)
     fit_std = X_train_raw[fit_mask].std(axis=(0, 1), keepdims=True) + 1e-8
 
     X_fit = (X_train_raw[fit_mask] - fit_mean) / fit_std
     X_val = (X_train_raw[val_mask] - fit_mean) / fit_std
 
-    # Standardize full train and test sets using full training statistics
     train_mean = X_train_raw.mean(axis=(0, 1), keepdims=True)
     train_std = X_train_raw.std(axis=(0, 1), keepdims=True) + 1e-8
 

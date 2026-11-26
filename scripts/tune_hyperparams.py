@@ -14,6 +14,20 @@ from src.spiking.lif_reservoir import SpikingLIFReservoir
 from src.spiking.readout import BalancedRidgeReadout
 
 
+def build_tuning_config_snapshot(cfg):
+    return {
+        "data": {
+            "include_total_acc": cfg["data"]["include_total_acc"],
+            "dt_ms": cfg["data"]["dt_ms"],
+            "val_participant_count": cfg["data"]["val_participant_count"],
+        },
+        "reservoir": {
+            k: v for k, v in cfg["reservoir"].items() if k != "pilot_sizes"
+        },
+        "tuning": cfg["tuning"],
+    }
+
+
 def evaluate_reservoir_across_alphas(
     reservoir,
     X_fit,
@@ -25,7 +39,6 @@ def evaluate_reservoir_across_alphas(
     activity_names,
     alpha_grid,
 ):
-    """Extract reservoir states once, then evaluate multiple ridge regularization strengths."""
     F_fit = reservoir.run(X_fit).features
     F_val_clean = reservoir.run(X_val_clean).features
     F_val_gap20 = reservoir.run(X_val_gap20).features
@@ -77,7 +90,11 @@ def main():
     X_val_gap30 = apply_corruption_mask(splits.X_val, val_masks[0.30])
 
     print("Tuning membrane timescales on validation subjects...")
-    tuning_summary = {"homogeneous": [], "heterogeneous": []}
+    tuning_summary = {
+        "config_snapshot": build_tuning_config_snapshot(cfg),
+        "homogeneous": [],
+        "heterogeneous": [],
+    }
 
     best_hom_score = -1.0
     best_hom_cfg = None
