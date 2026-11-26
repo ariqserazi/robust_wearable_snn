@@ -20,11 +20,9 @@
 \usepackage{setspace}
 \usepackage[hidelinks]{hyperref}
 
-% Figure and Table caption styling per guidelines
 \captionsetup[figure]{labelfont=bf,labelsep=colon,font=small}
 \captionsetup[table]{labelfont=bf,labelsep=colon,font=small,justification=centering}
 
-% Code listing styling
 \definecolor{codegray}{rgb}{0.5,0.5,0.5}
 \definecolor{codebg}{rgb}{0.97,0.97,0.97}
 \lstset{
@@ -46,9 +44,6 @@
 
 \begin{document}
 
-% =========================================================================
-% COVER PAGE (Physical Page 1)
-% =========================================================================
 \pagenumbering{Alph}
 \begin{titlepage}
 \begin{center}
@@ -70,17 +65,11 @@
 \end{center}
 \end{titlepage}
 
-% =========================================================================
-% INTENTIONAL BLANK REVERSE PAGE (Physical Page 2)
-% =========================================================================
 \pagenumbering{roman}
 \thispagestyle{empty}
 \null
 \newpage
 
-% =========================================================================
-% BODY STARTS HERE (Physical Page 3, Numbered Page 1)
-% =========================================================================
 \pagenumbering{arabic}
 
 \section*{Abstract}
@@ -115,7 +104,7 @@ where $\odot$ represents elementwise multiplication and $\mathbf{1}[\cdot]$ is t
 \section{Experimental Design}
 
 \subsection{Dataset and Participant Splits}
-We conducted all experiments on the preprocessed inertial time-series signals from the UCI Human Activity Recognition dataset~\cite{anguita2013har}. The dataset records 30 volunteers performing six activities (walking, walking upstairs, walking downstairs, sitting, standing, and lying down) while wearing a waist-mounted smartphone sampled at 50~Hz. Rather than using the pre-extracted 561-feature vectors distributed with the benchmark, we trained and tested on the nine preprocessed inertial channels provided in the dataset's \texttt{Inertial Signals} files: three-axis body linear acceleration, three-axis body angular velocity (gyroscope), and three-axis total acceleration, which the dataset authors filtered for noise, separated into body and gravity components, and segmented into $T = 128$-step windows ($\Delta t = 20$~ms, or 2.56~seconds per window) with 50\% overlap.
+We conducted all experiments on the preprocessed inertial time-series signals from the UCI Human Activity Recognition dataset~\cite{anguita2013har}. The dataset records 30 volunteers performing six activities (walking, walking upstairs, walking downstairs, sitting, standing, and lying down) while wearing a waist-mounted smartphone sampled at 50~Hz. Rather than using the pre-extracted 561-feature vectors distributed with the benchmark, we trained and tested on the nine preprocessed inertial channels provided in the dataset's Inertial Signals files: three-axis body linear acceleration, three-axis body angular velocity (gyroscope), and three-axis total acceleration, which the dataset authors filtered for noise, separated into body and gravity components, and segmented into $T = 128$-step windows ($\Delta t = 20$~ms, or 2.56~seconds per window) with 50\% overlap.
 
 To prevent subject leakage, we preserved the official participant-level split of 21 training subjects (7,352 windows) and 9 test subjects (2,947 windows). For hyperparameter tuning, we held out five fixed training participants (subjects 17, 21, 25, 26, and 30) as a subject-independent validation set (1,960 validation windows and 5,392 fitting windows). Each channel was standardized to zero mean and unit variance using statistics computed exclusively from the active training split (the 5,392 fitting windows during tuning, and the full 7,352 training windows during final evaluation). Test subjects were never used during normalization or hyperparameter selection.
 
@@ -304,7 +293,6 @@ We evaluated whether heterogeneous membrane time constants improve wearable acti
 \section*{Acknowledgments}
 We thank the creators of the UCI Human Activity Recognition dataset for making the preprocessed inertial recordings publicly available, and Prof.~Konstantinos Michmizos for guidance throughout CS~525 Brain-Inspired Computing.
 
-% Self-contained bibliography in ASME numeric order
 \begin{thebibliography}{9}
 \bibitem{anguita2013har}
 D.~Anguita, A.~Ghio, L.~Oneto, X.~Parra, and J.~L. Reyes-Ortiz, ``A public domain dataset for human activity recognition using smartphones,'' in \emph{Proc. 21st European Symposium on Artificial Neural Networks, Computational Intelligence and Machine Learning (ESANN)}, Bruges, Belgium, 2013, pp. 437--442.
@@ -431,7 +419,7 @@ class SpikingLIFReservoir:
         self.n_temporal_bins = int(n_temporal_bins)
         self.seed = int(seed)
 
-        # separate RNG from tau sampling so paired runs share the same weights
+        # separate RNG for weights vs tau
         conn_rng = np.random.default_rng(self.seed * 10007 + 42)
 
         self.W_in = conn_rng.normal(
@@ -505,7 +493,6 @@ class SpikingLIFReservoir:
 
         alpha = self.alpha[None, :]
         one_minus_alpha = 1.0 - alpha
-        # Fixed gain heuristic shared across conditions; not learned or separately tuned for heterogeneity.
         v_gain = np.power(one_minus_alpha, 0.65).astype(np.float32) * 1.45
 
         for t in range(T):
@@ -518,7 +505,6 @@ class SpikingLIFReservoir:
 
             v = np.maximum(0.0, v - fired * self.v_th)
 
-            # The fixed 0.15 voltage contribution is also shared across conditions.
             r = alpha * r + one_minus_alpha * fired + 0.15 * one_minus_alpha * v
             traces[:, t, :] = r
 

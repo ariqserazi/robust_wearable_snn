@@ -56,7 +56,7 @@ class SpikingLIFReservoir:
         self.n_temporal_bins = int(n_temporal_bins)
         self.seed = int(seed)
 
-        # separate RNG from tau sampling so paired runs share the same weights
+        # separate RNG for weights vs tau
         conn_rng = np.random.default_rng(self.seed * 10007 + 42)
 
         self.W_in = conn_rng.normal(
@@ -130,7 +130,6 @@ class SpikingLIFReservoir:
 
         alpha = self.alpha[None, :]
         one_minus_alpha = 1.0 - alpha
-        # Fixed gain heuristic shared across conditions; not learned or separately tuned for heterogeneity.
         v_gain = np.power(one_minus_alpha, 0.65).astype(np.float32) * 1.45
 
         for t in range(T):
@@ -143,7 +142,6 @@ class SpikingLIFReservoir:
 
             v = np.maximum(0.0, v - fired * self.v_th)
 
-            # The fixed 0.15 voltage contribution is also shared across conditions.
             r = alpha * r + one_minus_alpha * fired + 0.15 * one_minus_alpha * v
             traces[:, t, :] = r
 
