@@ -63,7 +63,7 @@ def main():
         v_th=res_cfg["v_th"],
         bias_current=res_cfg["bias_current"],
         n_temporal_bins=res_cfg["n_temporal_bins"],
-        seed=0,
+        seed=2,
     )
 
     res_out = res_het.run(x_corrupt[None, :, :], return_traces=True)
@@ -80,7 +80,7 @@ def main():
     }
     f5 = plot_neural_dynamics_demo(demo_data, fig_dir)
 
-    paper_fig_dir = ROOT / "paper" / "figures"
+    paper_fig_dir = ROOT / "final_paper" / "figures"
     if paper_fig_dir.exists():
         for p in [f1, f2, f3, f4, f5]:
             shutil.copy2(p, paper_fig_dir / p.name)

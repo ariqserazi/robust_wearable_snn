@@ -1,16 +1,17 @@
 # Robust Wearable Activity Recognition with Multi-Timescale Spiking Networks
 
-Code for our Brain-Inspired Computing project testing whether heterogeneous membrane time constants in a spiking reservoir improve robustness to missing sensor readings on the UCI HAR dataset.
+Code for our CS 525 Brain-Inspired Computing project testing whether heterogeneous membrane time constants in a spiking LIF reservoir improve robustness to missing sensor readings on the UCI HAR dataset.
 
 ## Project Structure
 
-- `src/data/`: UCI HAR inertial signal loader, participant-separated train/val/test split logic, and dropout mask generation
+- `src/data/`: UCI HAR inertial signal loader, participant-separated train/val/test splits, and dropout mask generation
 - `src/baselines/`: Window feature classifier and non-spiking leaky ESN baseline
 - `src/spiking/`: Leaky integrate-and-fire (LIF) reservoir (homogeneous vs. heterogeneous time constants) and linear ridge readout
 - `src/evaluation/`: Accuracy/Macro-F1 metrics and matplotlib plotting functions
-- `scripts/`: Scripts to run data prep, runtime check, validation tuning, main experiments, and plots
+- `scripts/`: Scripts for data prep, runtime pilot, validation tuning (seed 0), 20-seed evaluation (seeds 1 to 20), and plots
 - `results/`: Saved JSON experiment logs and generated plots
-- `paper/`: LaTeX source (`paper/main.tex`), bibliography (`paper/references.bib`), figures, and compiled term paper PDF
+- `final_paper/`: Final 20-seed paper LaTeX source (`final_paper/main_final.tex`), figures, and compiled PDF
+- `draft/`: Earlier TA review draft (5-seed version)
 
 ## Setup and Running
 
@@ -30,28 +31,20 @@ python3 scripts/run_experiments.py
 python3 scripts/make_plots.py
 ```
 
-The first script downloads the official UCI HAR dataset archive into `data/raw/` and writes the processed splits and corruption masks to `data/processed/`. Output metrics and figures are saved under `results/`.
+Hyperparameters are tuned on validation subjects at seed 0, and final evaluation runs across 20 held-out seeds (`1` to `20`). Output metrics and figures are saved under `results/`.
 
-## Viewing and Compiling the Paper in VS Code
-
-To edit `paper/main.tex` with an Overleaf-style side-by-side live PDF preview in VS Code:
-
-1. Install the **LaTeX Workshop** extension (`James-Yu.latex-workshop`) from the VS Code Extensions marketplace (or run `code --install-extension James-Yu.latex-workshop`).
-2. Install the lightweight `tectonic` LaTeX engine using the method for your operating system, and make sure the `tectonic` command is available on `PATH`. Because the XeTeX/Tectonic preamble selects `Times New Roman` and `Courier New` via `fontspec`, those two system fonts must be installed locally when compiling with Tectonic (pdfLaTeX falls back to `times`).
-3. Open `paper/main.tex` in VS Code and click the **View LaTeX PDF** icon in the top-right corner of the editor (or press `Cmd + Option + V` on macOS / `Ctrl + Alt + V` on Windows/Linux). Saving the file will automatically recompile and refresh the side-by-side PDF preview.
-
-## Summary of Results (5-Seed Mean Test Macro-F1)
+## Summary of Results (20 Held-Out Seeds, Mean Test Macro-F1)
 
 The single-axis channel loss row reports the mean across all nine single-channel dropout conditions.
 
 | Missing Data Condition | Heterogeneous LIF | Homogeneous LIF | Non-Spiking ESN | Feature Classifier |
 | :--- | :---: | :---: | :---: | :---: |
-| 0% (Clean) | 93.01% | 93.92% | 92.46% | 88.19% |
-| 10% Gap | 92.37% | 93.16% | 92.01% | 80.39% |
-| 20% Gap | 90.46% | 90.11% | 88.28% | 70.08% |
-| 30% Gap | 85.96% | 83.36% | 75.08% | 56.92% |
-| 40% Gap | 78.51% | 74.65% | 59.61% | 45.26% |
-| Single-Axis Channel Loss (9-Axis Mean) | 85.27% | 85.96% | 86.05% | 69.83% |
+| 0% (Clean) | 93.33% | 93.77% | 92.63% | 88.19% |
+| 10% Gap | 92.62% | 92.88% | 92.24% | 80.39% |
+| 20% Gap | 90.81% | 88.42% | 87.67% | 70.08% |
+| 30% Gap | 85.17% | 80.35% | 76.81% | 56.92% |
+| 40% Gap | 74.55% | 69.46% | 63.35% | 45.26% |
+| Single-Axis Channel Loss (9-Axis Mean) | 84.90% | 85.30% | 86.02% | 69.83% |
 
 ## References
 

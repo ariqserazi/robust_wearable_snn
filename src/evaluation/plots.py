@@ -58,6 +58,8 @@ def plot_intermittent_robustness(results, out_dir):
     setup_plot_style()
     fracs = [float(f) for f in results["intermittent_fractions"]]
     pcts = [int(round(f * 100)) for f in fracs]
+    n_seeds = len(results["seeds"])
+    ddof = 1 if n_seeds > 1 else 0
 
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.5, 4.4))
 
@@ -67,7 +69,7 @@ def plot_intermittent_robustness(results, out_dir):
             [[s["intermittent"][f"{f:.2f}"]["macro_f1"] * 100.0 for f in fracs] for s in seeds_list]
         )
         mean_f1 = f1_mat.mean(axis=0)
-        std_f1 = f1_mat.std(axis=0)
+        std_f1 = f1_mat.std(axis=0, ddof=ddof)
 
         ax1.plot(
             pcts,
@@ -80,7 +82,7 @@ def plot_intermittent_robustness(results, out_dir):
         )
         ax1.fill_between(pcts, mean_f1 - std_f1, mean_f1 + std_f1, color=COLORS[model_name], alpha=0.15)
 
-    ax1.set_title("Macro-F1 vs Missing Sensor Data")
+    ax1.set_title(f"Macro-F1 vs Missing Sensor Data ({n_seeds} Held-Out Seeds)")
     ax1.set_xlabel("Missing Readings per Window (%)")
     ax1.set_ylabel("Macro-F1 (%)")
     ax1.set_xticks(pcts)
@@ -94,7 +96,7 @@ def plot_intermittent_robustness(results, out_dir):
         )
         acc_drop = acc_mat - acc_mat[:, [0]]
         mean_drop = acc_drop.mean(axis=0)
-        std_drop = acc_drop.std(axis=0)
+        std_drop = acc_drop.std(axis=0, ddof=ddof)
 
         ax2.plot(
             pcts,
@@ -114,6 +116,7 @@ def plot_intermittent_robustness(results, out_dir):
     ax2.set_xticks(pcts)
     ax2.grid(True, linestyle=":", alpha=0.5)
 
+    fig.tight_layout()
     out_path = Path(out_dir) / "intermittent_gaps.png"
     fig.savefig(out_path)
     plt.close(fig)
@@ -127,6 +130,7 @@ def plot_paired_seed_and_per_class(results, out_dir):
 
     het_seeds = results["models"]["Heterogeneous LIF"]["seeds"]
     hom_seeds = results["models"]["Homogeneous LIF"]["seeds"]
+    n_seeds = len(het_seeds)
 
     diff_mat = np.array(
         [
@@ -138,24 +142,39 @@ def plot_paired_seed_and_per_class(results, out_dir):
         ]
     )
 
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.8, 4.5))
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.8, 4.6))
 
     x = np.arange(len(fracs))
     mean_diff = diff_mat.mean(axis=0)
-    std_diff = diff_mat.std(axis=0)
+    if n_seeds == 20:
+        t_crit = 2.093024054408263
+    else:
+        t_crit = 1.96
+    err = t_crit * diff_mat.std(axis=0, ddof=1 if n_seeds > 1 else 0) / np.sqrt(n_seeds)
 
-    ax1.bar(x, mean_diff, yerr=std_diff, capsize=4, color="#1B5E20", alpha=0.75, width=0.55)
-    for seed_idx in range(diff_mat.shape[0]):
-        jitter = (seed_idx - 2) * 0.06
-        ax1.scatter(x + jitter, diff_mat[seed_idx], color="#111111", s=28, zorder=4, alpha=0.75)
+    ax1.bar(
+        x,
+        mean_diff,
+        yerr=err,
+        capsize=4,
+        color="#1B5E20",
+        alpha=0.72,
+        width=0.55,
+        error_kw={"elinewidth": 1.6, "capthick": 1.4},
+        label=r"Mean $\pm$ 95% CI",
+    )
+    jitters = np.linspace(-0.20, 0.20, n_seeds) if n_seeds > 1 else np.array([0.0])
+    for seed_idx in range(n_seeds):
+        ax1.scatter(x + jitters[seed_idx], diff_mat[seed_idx], color="#111111", s=22, zorder=4, alpha=0.68)
 
     ax1.axhline(0.0, color="black", linewidth=1.0, linestyle="--")
     ax1.set_xticks(x)
     ax1.set_xticklabels(pcts)
-    ax1.set_title("Paired Difference (Heterogeneous - Homogeneous)")
+    ax1.set_title(f"Paired Difference: Het - Hom ({n_seeds} Held-Out Seeds)")
     ax1.set_xlabel("Missing Data Fraction")
-    ax1.set_ylabel("Macro-F1 Difference (%)")
+    ax1.set_ylabel("Macro-F1 Difference (pp)")
     ax1.grid(True, axis="y", linestyle=":", alpha=0.5)
+    ax1.legend(loc="upper left", frameon=True)
 
     activities = results["activity_names"]
     y_pos = np.arange(len(activities))
@@ -172,13 +191,14 @@ def plot_paired_seed_and_per_class(results, out_dir):
     ax2.barh(y_pos - height / 2, hom_class_f1, height, label="Homogeneous LIF", color=COLORS["Homogeneous LIF"], alpha=0.9)
     ax2.set_yticks(y_pos)
     ax2.set_yticklabels(activities)
-    ax2.invert_yaxis()
+    ax2.set_ylim(6.35, -0.55)
     ax2.set_xlabel("F1 Score at 30% Gap (%)")
-    ax2.set_title("Per-Class F1 Under 30% Dropout")
-    ax2.set_xlim(0, 105)
+    ax2.set_title(f"Per-Class F1 Under 30% Dropout ({n_seeds} Seeds)")
+    ax2.set_xlim(0, 102)
     ax2.grid(True, axis="x", linestyle=":", alpha=0.5)
-    ax2.legend(loc="lower right", frameon=True)
+    ax2.legend(loc="lower center", ncol=2, frameon=True, fontsize=9.0)
 
+    fig.tight_layout()
     out_path = Path(out_dir) / "seed_diffs_per_class.png"
     fig.savefig(out_path)
     plt.close(fig)
@@ -189,6 +209,7 @@ def plot_channel_loss(results, out_dir):
     setup_plot_style()
     channels = results["channel_names"]
     models = ["Heterogeneous LIF", "Homogeneous LIF", "Non-Spiking ESN", "Feature Classifier"]
+    n_seeds = len(results["seeds"])
 
     fig, ax = plt.subplots(figsize=(11.5, 4.4))
     x = np.arange(len(channels) + 1)
@@ -210,7 +231,7 @@ def plot_channel_loss(results, out_dir):
     ax.set_xticklabels(labels, rotation=20, ha="right")
     ax.set_ylabel("Macro-F1 (%)")
     ax.set_ylim(0, 100)
-    ax.set_title("Single-Axis Channel Loss Evaluation", pad=28)
+    ax.set_title(f"Single-Axis Channel Loss Evaluation ({n_seeds} Held-Out Seeds)", pad=28)
     ax.grid(True, axis="y", linestyle=":", alpha=0.5)
     ax.legend(ncol=4, loc="upper center", bbox_to_anchor=(0.5, 1.13), frameon=True)
 
@@ -224,6 +245,8 @@ def plot_activity_cost_tradeoff(results, out_dir):
     setup_plot_style()
     fracs = [float(f) for f in results["intermittent_fractions"]]
     pcts = [int(round(f * 100)) for f in fracs]
+    n_seeds = len(results["seeds"])
+    ddof = 1 if n_seeds > 1 else 0
 
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.5, 4.4))
 
@@ -235,29 +258,31 @@ def plot_activity_cost_tradeoff(results, out_dir):
             ]
         )
         mean_spk = spk_mat.mean(axis=0)
-        std_spk = spk_mat.std(axis=0)
+        std_spk = spk_mat.std(axis=0, ddof=ddof)
         ax1.plot(pcts, mean_spk, marker="o", linewidth=2.2, color=COLORS[m], label=m)
         ax1.fill_between(pcts, mean_spk - std_spk, mean_spk + std_spk, color=COLORS[m], alpha=0.15)
 
-    ax1.set_title("Spike Count per Window")
+    ax1.set_title(f"Spike Count per Window ({n_seeds} Held-Out Seeds)")
     ax1.set_xlabel("Missing Readings (%)")
     ax1.set_ylabel("Mean Spikes / Window")
     ax1.set_xticks(pcts)
     ax1.grid(True, linestyle=":", alpha=0.5)
-    ax1.legend(frameon=True)
+    ax1.legend(frameon=True, loc="upper right")
 
     for m in ["Heterogeneous LIF", "Homogeneous LIF"]:
         seeds = results["models"][m]["seeds"]
         synops = [s["intermittent"]["0.30"]["mean_synops_per_window"] / 1000.0 for s in seeds]
         f1s = [s["intermittent"]["0.30"]["macro_f1"] * 100.0 for s in seeds]
-        ax2.scatter(synops, f1s, color=COLORS[m], s=65, alpha=0.85, label=m)
+        ax2.scatter(synops, f1s, color=COLORS[m], s=52, alpha=0.82, label=m)
 
-    ax2.set_title("Synaptic Operations vs Macro-F1 (30% Gap)")
+    ax2.set_title(f"Synaptic Operations vs Macro-F1 (30% Gap, {n_seeds} Seeds)")
     ax2.set_xlabel("Estimated SynOps per Window (thousands)")
     ax2.set_ylabel("Macro-F1 at 30% Gap (%)")
+    ax2.set_ylim(64.5, 92.2)
     ax2.grid(True, linestyle=":", alpha=0.5)
-    ax2.legend(frameon=True, loc="lower right")
+    ax2.legend(frameon=True, loc="lower left")
 
+    fig.tight_layout()
     out_path = Path(out_dir) / "spike_cost.png"
     fig.savefig(out_path)
     plt.close(fig)

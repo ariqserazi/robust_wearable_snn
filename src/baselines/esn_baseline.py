@@ -51,10 +51,6 @@ class LeakyESNClassifier:
         self.alpha = float(np.exp(-self.dt_ms / self.tau_ms))
         self.recurrent_fanout = mask_rec.sum(axis=1).astype(np.float32)
 
-        self.macs_per_window = float(
-            128 * (self.n_encoded_inputs * self.n_neurons + mask_rec.sum()) + self.n_neurons * 6
-        )
-
         self.clf = BalancedRidgeReadout(alpha=self.readout_alpha)
         self.train_time_sec = 0.0
 
